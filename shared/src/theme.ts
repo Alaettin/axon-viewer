@@ -48,11 +48,31 @@ export function fontStack(font: string): string {
   return `"${font}", "Helvetica Neue", Arial, sans-serif`;
 }
 
-/** Google-Fonts-Adresse für eine Schrift; null bei Systemschriften. */
-export function googleFontUrl(font: string): string | null {
+/**
+ * Google-Fonts-Adresse für eine Schrift; null bei Systemschriften. Ohne Gewichte lädt sie die
+ * Standardschnitte. Fehlt ein Gewicht bei der Schrift, liefert Google 400, daher nur vorhandene anfragen.
+ */
+export function googleFontUrl(font: string, weights: readonly string[] = ['400', '500', '600', '700']): string | null {
   if (SYSTEM_FONTS.includes(font)) return null;
-  const family = font.replace(/ /g, '+');
-  return `https://fonts.googleapis.com/css2?family=${family}:wght@400;500;600;700;800;900&display=swap`;
+  const family = font.trim().replace(/ /g, '+');
+  const ws = [...new Set(weights)].sort((a, b) => Number(a) - Number(b));
+  return `https://fonts.googleapis.com/css2?family=${family}:wght@${ws.join(';')}&display=swap`;
+}
+
+/** Schnitte, die das Branding braucht: Text, Überschrift und die kräftigere Titelstufe. */
+export function brandingWeights(b: Pick<Branding, 'headingFont' | 'bodyFont' | 'headingWeight' | 'bodyWeight'>): Record<string, string[]> {
+  const out: Record<string, Set<string>> = {};
+  const add = (font: string, w: string) => (out[font] ??= new Set()).add(w);
+  add(b.bodyFont, b.bodyWeight);
+  add(b.bodyFont, '600'); // Hervorhebungen und Knöpfe im Fließtext
+  add(b.headingFont, b.headingWeight);
+  add(b.headingFont, headingStrong(b.headingWeight));
+  return Object.fromEntries(Object.entries(out).map(([f, s]) => [f, [...s]]));
+}
+
+/** Hero-Titel und Kennzahlen eine Stufe kräftiger als die Überschriften (AXON: 700, Titel 800). */
+export function headingStrong(weight: string): string {
+  return String(Math.min(900, Number(weight) + 100));
 }
 
 export function buttonRadius(shape: Branding['buttonShape']): string {
@@ -79,10 +99,14 @@ export function brandingCssVars(b: Branding): Record<string, string> {
     '--av-bg': b.bg,
     '--av-text': b.text,
     '--av-link': b.link,
-    '--av-font': fontStack(b.font),
+    '--av-font': fontStack(b.bodyFont),
+    '--av-font-heading': fontStack(b.headingFont),
+    '--av-body-weight': b.bodyWeight,
     '--av-heading-weight': b.headingWeight,
-    // Hero-Titel und Kennzahlen eine Stufe kräftiger (AXON: Überschriften 700, Titel 800)
-    '--av-heading-strong': String(Math.min(900, Number(b.headingWeight) + 100)),
+    '--av-heading-strong': headingStrong(b.headingWeight),
+    '--av-title-size': `${b.titleSize}px`,
+    '--av-base-size': `${b.baseSize}px`,
+    '--av-eyebrow-tracking': `${b.eyebrowTracking}em`,
     '--av-card-radius': `${b.radius}px`,
     '--av-button-radius': buttonRadius(b.buttonShape),
     '--av-shadow': shadowValue(b.shadow),

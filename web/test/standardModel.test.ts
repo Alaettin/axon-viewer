@@ -28,9 +28,9 @@ describe('Standard-Ansicht aus echten Daten (rc, VNDP77EV202504291)', () => {
   });
 
   it('lässt URLs als Kennzeichnungsnamen weg', () => {
-    const markings = m.nameplate?.fields.find((f) => f.key === 'markings')?.value ?? '';
-    expect(markings).toContain('CE marking');
-    expect(markings).not.toContain('https://');
+    const names = m.nameplate!.markings.map((x) => x.name);
+    expect(names).toContain('CE marking');
+    expect(names.some((n) => n.includes('https://'))).toBe(false);
   });
 
   it('zählt die Dokumente und baut Dateilinks über /attachment', () => {
@@ -100,6 +100,6 @@ describe('Standard-Ansicht aus nachgebauten IDTA-Teilmodellen', () => {
 
   it('liest Kontakt und Aufbau', () => {
     expect(m.contact).toMatchObject({ phone: '+49 621 000000', email: 'service@example.com' });
-    expect(m.structure).toEqual({ submodelId: expect.any(String), root: 'VS200', children: ['Gehäuse', 'Elektronik', 'Kabel M12'] });
+    expect(m.structure).toMatchObject({ root: 'VS200', children: ['Gehäuse', 'Elektronik', 'Kabel M12'] });
   });
 });

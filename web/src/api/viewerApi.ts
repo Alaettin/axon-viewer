@@ -1,4 +1,4 @@
-import type { ConfigDocument, ViewerConfig } from '@axon-viewer/shared';
+import type { ConfigDocument, PresetValues, ViewerConfig } from '@axon-viewer/shared';
 import { createHttpClient, type HttpClient } from './httpClient';
 
 /** Öffentliche Aufrufe des eigenen Dienstes (ohne Anmeldung). */
@@ -16,7 +16,13 @@ export const viewerApi = {
 
 export const uploadUrl = (name: string) => `/api/uploads/${encodeURIComponent(name)}`;
 
-export type UploadSlot = 'logo' | 'logoDark' | 'favicon';
+export type UploadSlot = 'logo' | 'logoDark' | 'favicon' | 'banner';
+
+export interface FontInfo {
+  family: string;
+  category: string;
+  weights: string[];
+}
 
 /** Aufrufe der Verwaltung; der Client trägt das Token. */
 export function createAdminApi(http: HttpClient) {
@@ -30,6 +36,9 @@ export function createAdminApi(http: HttpClient) {
       return http.post<ConfigDocument>(`/api/admin/uploads/${slot}`, form);
     },
     removeUpload: (slot: UploadSlot) => http.del<ConfigDocument>(`/api/admin/uploads/${slot}`),
+    savePreset: (name: string, values: PresetValues) => http.post<ConfigDocument>('/api/admin/presets', { name, values }),
+    deletePreset: (id: string) => http.del<ConfigDocument>(`/api/admin/presets/${encodeURIComponent(id)}`),
+    fonts: (signal?: AbortSignal) => http.get<{ fonts: FontInfo[]; complete: boolean }>('/api/admin/fonts', { signal }),
   };
 }
 

@@ -1,11 +1,11 @@
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { defaultConfig, viewerConfigSchema, type ConfigDocument, type ViewerConfig } from '@axon-viewer/shared';
+import { customPresetSchema, defaultConfig, viewerConfigSchema, type ConfigDocument, type CustomPreset, type ViewerConfig } from '@axon-viewer/shared';
 
 const FILE = 'config.json';
 
 export function uploadsOf(cfg: ViewerConfig): string[] {
-  return [cfg.branding.logo, cfg.branding.logoDark, cfg.branding.favicon].filter((f): f is string => !!f);
+  return [cfg.branding.logo, cfg.branding.logoDark, cfg.branding.favicon, cfg.branding.banner].filter((f): f is string => !!f);
 }
 
 /**
@@ -24,7 +24,7 @@ export class ConfigStore {
 
   read(): ConfigDocument {
     if (!existsSync(this.file)) {
-      return { draft: defaultConfig(), published: null, updatedAt: null, publishedAt: null };
+      return { draft: defaultConfig(), published: null, updatedAt: null, publishedAt: null, presets: [] };
     }
     const raw = JSON.parse(readFileSync(this.file, 'utf8')) as ConfigDocument;
     return {
@@ -32,6 +32,7 @@ export class ConfigStore {
       published: raw.published ? viewerConfigSchema.parse(raw.published) : null,
       updatedAt: raw.updatedAt ?? null,
       publishedAt: raw.publishedAt ?? null,
+      presets: customPresetSchema.array().parse(raw.presets ?? []),
     };
   }
 
@@ -45,6 +46,10 @@ export class ConfigStore {
   saveDraft(draft: ViewerConfig): ConfigDocument {
     const doc = this.read();
     return this.write({ ...doc, draft, updatedAt: new Date().toISOString() });
+  }
+
+  savePresets(presets: CustomPreset[]): ConfigDocument {
+    return this.write({ ...this.read(), presets });
   }
 
   publish(): ConfigDocument {

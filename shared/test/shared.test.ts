@@ -6,7 +6,9 @@ import {
   contrastRatio,
   defaultConfig,
   onColor,
+  isBuiltinPreset,
   suggestAasIdTemplate,
+  textIn,
   viewerConfigSchema,
 } from '../src/index';
 
@@ -66,7 +68,7 @@ describe('Vorlagen und Vorgaben', () => {
 
   it('weist Konfiguration ohne Ansicht ab', () => {
     const cfg = defaultConfig();
-    cfg.views = { standard: false, expert: false, poweredBy: true };
+    cfg.views = { standard: false, expert: false };
     expect(viewerConfigSchema.safeParse(cfg).success).toBe(false);
   });
 });
@@ -79,5 +81,63 @@ describe('buttonTextColor', () => {
   it('nimmt Dunkel auf hellem Gelb', async () => {
     const { buttonTextColor } = await import('../src/theme');
     expect(buttonTextColor('#FFCC00').isWhite).toBe(false);
+  });
+});
+
+describe('Migration älterer Konfigurationen', () => {
+  // Stand der ersten Fassung (15.12.2026): eine Schrift, Powered by unter den Ansichten
+  const alt = {
+    server: { baseUrl: 'https://rc.test.dti.neoception.dev/', aasIdTemplate: 'https://viewer-rc.test.dti.neoception.dev/aas?itemId={itemId}', testItemId: 'VNDP77EV202504291' },
+    branding: { preset: 'petrol', primary: '#00A587', hero: '#384B57', bg: '#FBFBFB', text: '#393939', link: '#384B57', font: 'Inter', headingWeight: '600', radius: '0', buttonShape: 'square', shadow: 'flat', logo: null, logoDark: null, favicon: null },
+    views: { standard: true, expert: true, poweredBy: false },
+  };
+
+  it('macht aus font die getrennten Schriften und ergänzt die Typografie', () => {
+    const cfg = viewerConfigSchema.parse(alt);
+    expect(cfg.branding.headingFont).toBe('Inter');
+    expect(cfg.branding.bodyFont).toBe('Inter');
+    expect(cfg.branding).not.toHaveProperty('font');
+    expect(cfg.branding.titleSize).toBe(72);
+    expect(cfg.branding.showBanner).toBe(true);
+  });
+
+  it('verschiebt Powered by in die Fußzeile und ergänzt Kopf und Kacheln', () => {
+    const cfg = viewerConfigSchema.parse(alt);
+    expect(cfg.footer.poweredBy).toBe(false);
+    expect(cfg.footer.enabled).toBe(false);
+    expect(cfg.views).toEqual({ standard: true, expert: true });
+    expect(cfg.header.title).toEqual({ mode: 'auto' });
+    expect(cfg.tiles.nameplate[0]).toBe('https://admin-shell.io/idta/cds/nameplate/4');
+  });
+});
+
+describe('Eingaben, die in URLs oder Links landen', () => {
+  it('lässt keinen javascript:-Link in die Fußzeile', () => {
+    const cfg = defaultConfig();
+    cfg.footer.legal = [{ label: { en: 'Imprint', de: '' }, url: 'javascript:alert(1)' }];
+    expect(viewerConfigSchema.safeParse(cfg).success).toBe(false);
+    cfg.footer.legal = [{ label: { en: 'Imprint', de: '' }, url: 'https://example.com/imprint' }];
+    expect(viewerConfigSchema.safeParse(cfg).success).toBe(true);
+  });
+
+  it('lässt nur Schriftnamen zu, nichts, was die Font-URL erweitert', () => {
+    const cfg = defaultConfig();
+    cfg.branding.headingFont = 'Inter&family=Evil';
+    expect(viewerConfigSchema.safeParse(cfg).success).toBe(false);
+    cfg.branding.headingFont = 'Playfair Display';
+    expect(viewerConfigSchema.safeParse(cfg).success).toBe(true);
+  });
+});
+
+describe('Texte in zwei Sprachen', () => {
+  it('nimmt die gewählte Sprache, sonst Englisch, sonst Deutsch', () => {
+    expect(textIn({ en: 'Serial', de: 'Seriennummer' }, 'de')).toBe('Seriennummer');
+    expect(textIn({ en: 'Serial', de: '' }, 'de')).toBe('Serial');
+    expect(textIn({ en: '', de: 'Nur deutsch' }, 'en')).toBe('Nur deutsch');
+  });
+
+  it('erkennt mitgelieferte Vorlagen', () => {
+    expect(isBuiltinPreset('axon')).toBe(true);
+    expect(isBuiltinPreset('c-abc123')).toBe(false);
   });
 });

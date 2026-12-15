@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import ViewerLogo from './ViewerLogo.vue';
 import ScanDialog from './ScanDialog.vue';
+import LangSwitch from './LangSwitch.vue';
 import AvInput from '../ds/AvInput.vue';
 import AvBadge from '../ds/AvBadge.vue';
 import AvButton from '../ds/AvButton.vue';
@@ -53,7 +54,6 @@ function go(input: string) {
       <nav v-if="showNav" :aria-label="t('common.views')" class="seg-group">
         <router-link class="seg" :to="{ name: ROUTES.standard, params: { itemId } }" :aria-current="active === 'standard' ? 'page' : undefined">{{ t('common.standard') }}</router-link>
         <router-link class="seg" :to="{ name: ROUTES.expert, params: { itemId } }" :aria-current="active === 'expert' ? 'page' : undefined">{{ t('common.expert') }}</router-link>
-        <span class="seg is-soon">{{ t('common.moreSoon') }}</span>
       </nav>
       <form class="vh__search" role="search" @submit.prevent="go(query)">
         <label for="av-search" class="sr">{{ active === 'expert' ? t('common.searchExpert') : t('common.searchLabel') }}</label>
@@ -63,6 +63,7 @@ function go(input: string) {
         <span class="mono vh__base">{{ baseUrl }}</span>
         <AvBadge v-if="online !== null" :tone="online ? 'success' : 'critical'" dot>{{ online ? t('common.online') : t('common.offline') }}</AvBadge>
       </template>
+      <LangSwitch />
     </div>
   </header>
 
@@ -71,7 +72,10 @@ function go(input: string) {
     <header class="vhm" :class="{ 'has-line': active !== 'expert' || !showNav }">
       <ViewerLogo :height="30" />
       <AvBadge v-if="active === 'expert' && online !== null && online !== undefined" :tone="online ? 'success' : 'critical'" dot>{{ online ? t('common.online') : t('common.offline') }}</AvBadge>
-      <AvButton v-else-if="active !== 'expert'" variant="outline" size="sm" @click="scanOpen = true">{{ t('common.scan') }}</AvButton>
+      <div class="vhm__end">
+        <LangSwitch />
+        <AvButton v-if="active !== 'expert'" variant="outline" size="sm" @click="scanOpen = true">{{ t('common.scan') }}</AvButton>
+      </div>
     </header>
     <nav v-if="showNav" :aria-label="t('common.views')" class="vhm__nav" :class="{ 'is-expert': active === 'expert' }">
       <div class="seg-group">
@@ -126,6 +130,11 @@ function go(input: string) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+.vhm__end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 .vhm.has-line {
   border-bottom: 1px solid #e3e4e7;

@@ -1,44 +1,83 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { mdiDownload } from '@mdi/js';
 import TileHead from './TileHead.vue';
+import AllData from './AllData.vue';
 import icon from '../../assets/ds/icons/documentation.svg';
-import type { DocumentItem } from '../../domain/standardModel';
+import type { DocumentItem, StandardModel } from '../../domain/standardModel';
 import { useIsMobile } from '../../composables/useIsMobile';
 
-const props = defineProps<{ items: DocumentItem[]; allTo: RouteLocationRaw | null }>();
+/** Dokumente nach VDI-2770-Klasse, mit Vorschau, Sprachen, Version und Datum. */
+const props = defineProps<{ documents: NonNullable<StandardModel['documents']> }>();
 const { t } = useI18n();
 const mobile = useIsMobile();
 const expanded = ref(false);
+const active = ref<string | null>(null);
+const failedPreview = ref(new Set<number>());
+
+const classKey = (d: DocumentItem) => d.className ?? d.classId ?? '';
+const classes = computed(() => {
+  const seen = new Map<string, { key: string; label: string; count: number }>();
+  for (const d of props.documents.items) {
+    const key = classKey(d);
+    const entry = seen.get(key) ?? { key, label: key ? (d.classId && d.className ? `${d.classId} ${d.className}` : key) : t('standard.documents.other'), count: 0 };
+    entry.count++;
+    seen.set(key, entry);
+  }
+  return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label));
+});
+const filtered = computed(() => props.documents.items.map((d, i) => ({ d, i })).filter(({ d }) => active.value === null || classKey(d) === active.value));
 const limit = computed(() => (mobile.value ? 3 : 4));
-const shown = computed(() => (expanded.value ? props.items : props.items.slice(0, limit.value)));
-const more = computed(() => props.items.length > limit.value);
+const shown = computed(() => (expanded.value ? filtered.value : filtered.value.slice(0, limit.value)));
+const title = (d: DocumentItem, i: number) => d.title ?? t('standard.documents.untitled', { n: i + 1 });
+const meta = (d: DocumentItem) => [d.className, d.version && t('standard.documents.version', { v: d.version }), d.date, d.languages].filter(Boolean).join(' · ');
 </script>
 
 <template>
   <article id="dokumente" class="tile docs">
     <TileHead :icon="icon" tone="violet" :title="t('standard.documents.title')" :sub="t('standard.documents.sub')" />
-    <div class="docs__list">
-      <component
-        :is="d.href ? 'a' : 'div'"
-        v-for="(d, i) in shown"
-        :key="i"
-        class="docs__row"
-        :href="d.href ?? undefined"
-        :target="d.href ? '_blank' : undefined"
-        :rel="d.href ? 'noopener' : undefined"
-      >
-        <span class="mono docs__kind">{{ d.kind }}</span>
-        <span class="docs__title">{{ d.title ?? t('standard.documents.untitled', { n: i + 1 }) }}</span>
-        <span v-if="!mobile" class="docs__lang">{{ d.href ? d.languages : t('standard.documents.noFile') }}</span>
-        <span v-else-if="d.href" class="docs__arrow" aria-hidden="true">→</span>
-      </component>
+
+    <div v-if="classes.length > 1" class="docs__filter" role="group" :aria-label="t('standard.documents.filter')">
+      <button type="button" class="docs__chip" :aria-pressed="active === null" @click="active = null">
+        {{ t('standard.documents.all') }} <span>{{ documents.items.length }}</span>
+      </button>
+      <button v-for="c in classes" :key="c.key" type="button" class="docs__chip" :aria-pressed="active === c.key" @click="active = c.key">
+        {{ c.label }} <span>{{ c.count }}</span>
+      </button>
     </div>
-    <template v-if="more">
-      <router-link v-if="allTo" :to="allTo" class="more-link">{{ t('standard.documents.all', { count: items.length }) }}</router-link>
-      <button v-else-if="!expanded" type="button" class="more-link docs__more" @click="expanded = true">{{ t('standard.documents.all', { count: items.length }) }}</button>
-    </template>
+
+    <ul class="docs__list">
+      <li v-for="{ d, i } in shown" :key="i" class="docs__row">
+        <span class="docs__thumb">
+          <img v-if="d.preview && !failedPreview.has(i)" :src="d.preview" alt="" @error="failedPreview.add(i)" />
+          <span v-else class="mono docs__kind">{{ d.kind }}</span>
+        </span>
+        <span class="docs__text">
+          <a v-if="d.href" class="docs__title" :href="d.href" target="_blank" rel="noopener">{{ title(d, i) }}</a>
+          <span v-else class="docs__title">{{ title(d, i) }}</span>
+          <span v-if="d.subtitle && !mobile" class="docs__sub">{{ d.subtitle }}</span>
+          <span class="docs__meta">{{ d.href ? meta(d) : [meta(d), t('standard.documents.noFile')].filter(Boolean).join(' · ') }}</span>
+        </span>
+        <a
+          v-if="d.href"
+          class="docs__dl"
+          :href="d.href"
+          target="_blank"
+          rel="noopener"
+          :aria-label="t('standard.documents.download', { title: title(d, i) })"
+          :title="t('standard.documents.download', { title: title(d, i) })"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiDownload" /></svg>
+        </a>
+      </li>
+    </ul>
+
+    <button v-if="filtered.length > limit" type="button" class="more-link docs__more" @click="expanded = !expanded">
+      {{ expanded ? t('standard.documents.less') : t('standard.documents.more', { count: filtered.length }) }}
+    </button>
+
+    <AllData :nodes="documents.tree" />
   </article>
 </template>
 
@@ -49,57 +88,130 @@ const more = computed(() => props.items.length > limit.value);
   flex-direction: column;
   gap: 20px;
 }
-.docs__list {
+.docs__filter {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.docs__chip {
+  all: unset;
+  cursor: pointer;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--av-line-strong);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--av-text);
+}
+.docs__chip span {
+  color: var(--av-muted);
+  font-weight: 400;
+}
+.docs__chip[aria-pressed='true'] {
+  background: var(--av-hero);
+  border-color: var(--av-hero);
+  color: var(--av-on-hero);
+}
+.docs__chip[aria-pressed='true'] span {
+  color: inherit;
+  opacity: 0.85;
+}
+.docs__chip:focus-visible,
+.docs__more:focus-visible,
+.docs__dl:focus-visible {
+  outline: 2px solid var(--av-hero);
+  outline-offset: 2px;
+}
+.docs__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 .docs__row {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 12px 0;
-  border-top: 1px solid #e3e4e7;
-  text-decoration: none;
-  color: #1b1d26;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--av-line);
 }
 .docs__row:last-child {
-  border-bottom: 1px solid #e3e4e7;
+  border-bottom: 1px solid var(--av-line);
 }
-a.docs__row:hover {
-  color: #1b1d26;
+.docs__thumb {
+  flex: 0 0 48px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--av-hero-tint);
+  overflow: hidden;
 }
-a.docs__row:hover .docs__title {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.docs__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .docs__kind {
   font-size: 11px;
   font-weight: 600;
   color: var(--av-hero);
-  background: var(--av-hero-tint);
-  padding: 6px 8px;
-  border-radius: 4px;
-  min-width: 38px;
-  text-align: center;
+}
+.docs__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 .docs__title {
-  flex: 1 1 auto;
-  font-size: 15px;
+  font-size: calc(var(--av-base-size) - 1px);
   font-weight: 600;
-  min-width: 0;
+  color: var(--av-text);
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
-.docs__lang {
-  font-size: 13px;
-  color: #43454f;
-  white-space: nowrap;
+a.docs__title:hover {
+  color: var(--av-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.docs__arrow {
+.docs__sub {
+  font-size: calc(var(--av-base-size) - 3px);
+  color: var(--av-muted);
+}
+.docs__meta {
+  font-size: 12px;
+  color: var(--av-muted);
+}
+.docs__dl {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--av-link);
+  transition: background 160ms var(--av-ease);
+}
+.docs__dl:hover {
+  background: var(--av-primary-tint);
+  color: var(--av-link-hover);
+}
+.docs__dl svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
 }
 .docs__more {
   all: unset;
   cursor: pointer;
+  align-self: flex-start;
   color: var(--av-link);
   font-size: 15px;
   font-weight: 600;
@@ -107,15 +219,15 @@ a.docs__row:hover .docs__title {
 @media (max-width: 759px) {
   .docs {
     padding: 22px 20px;
-    gap: 12px;
+    gap: 14px;
   }
   .docs__row {
     gap: 12px;
-    padding: 0;
-    min-height: 48px;
+    padding: 10px 0;
   }
-  .docs__row:last-child {
-    border-bottom: none;
+  .docs__thumb {
+    flex-basis: 40px;
+    height: 50px;
   }
 }
 </style>

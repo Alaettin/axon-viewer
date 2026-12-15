@@ -1,5 +1,5 @@
 import { computed, ref, watch, type Ref } from 'vue';
-import { hasUnpublishedChanges, type ConfigDocument, type ViewerConfig } from '@axon-viewer/shared';
+import { hasUnpublishedChanges, type ConfigDocument, type PresetValues, type ViewerConfig } from '@axon-viewer/shared';
 import { createHttpClient } from '../api/httpClient';
 import { createAdminApi, type UploadSlot } from '../api/viewerApi';
 import type { AuthStore } from '../di/authStore';
@@ -91,12 +91,26 @@ export function createAdminStore(auth: AuthStore) {
     if (draft.value) draft.value.branding[slot] = null;
   }
 
+  /** Eigene Vorlagen liegen neben Entwurf und Veröffentlichung; der Entwurf bleibt unberührt. */
+  async function savePreset(name: string, values: PresetValues) {
+    const saved = await api.savePreset(name, values);
+    if (doc.value) doc.value = { ...doc.value, presets: saved.presets };
+    return saved.presets.find((p) => p.name.toLowerCase() === name.trim().toLowerCase()) ?? null;
+  }
+
+  async function deletePreset(id: string) {
+    const saved = await api.deletePreset(id);
+    if (doc.value) doc.value = { ...doc.value, presets: saved.presets };
+  }
+
+  const presets = computed(() => doc.value?.presets ?? []);
+
   const unpublished = computed(() => {
     if (!doc.value || !draft.value) return false;
     return hasUnpublishedChanges({ ...doc.value, draft: draft.value });
   });
 
-  return { doc, draft, loading, saving, publishing, error, unpublished, load, saveNow, publish, upload, removeUpload };
+  return { doc, draft, loading, saving, publishing, error, unpublished, presets, api, load, saveNow, publish, upload, removeUpload, savePreset, deletePreset };
 }
 
 export type AdminStore = ReturnType<typeof createAdminStore>;

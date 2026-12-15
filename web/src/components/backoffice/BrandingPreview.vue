@@ -2,14 +2,16 @@
 /** Live-Vorschau aus dem Board „Backoffice“: dieselben Werte, die der Viewer als Tokens bekommt. */
 import { computed, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { brandingCssVars, type Branding } from '@axon-viewer/shared';
+import { brandingCssVars, brandingWeights, type Branding } from '@axon-viewer/shared';
 import { ensureFontLoaded } from '../../composables/useBranding';
 import { uploadUrl } from '../../api/viewerApi';
 
 const props = defineProps<{ branding: Branding; device: 'desktop' | 'mobile'; expert: boolean; poweredBy: boolean }>();
 const { t } = useI18n();
 
-watchEffect(() => ensureFontLoaded(props.branding.font));
+watchEffect(() => {
+  for (const [font, weights] of Object.entries(brandingWeights(props.branding))) ensureFontLoaded(font, weights);
+});
 
 const vars = computed(() => brandingCssVars(props.branding));
 const desktop = computed(() => props.device === 'desktop');
@@ -129,6 +131,7 @@ const desktop = computed(() => props.device === 'desktop');
   opacity: 0.85;
 }
 .pv__h1 {
+  font-family: var(--av-font-heading);
   font-size: 30px;
   line-height: 1.05;
   font-weight: var(--av-heading-weight);
@@ -186,10 +189,12 @@ const desktop = computed(() => props.device === 'desktop');
   opacity: 0.85;
 }
 .pv__big {
+  font-family: var(--av-font-heading);
   font-size: 18px;
   font-weight: var(--av-heading-weight);
 }
 .pv__num {
+  font-family: var(--av-font-heading);
   font-size: 30px;
   font-weight: 800;
   letter-spacing: -0.03em;

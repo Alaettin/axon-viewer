@@ -16,7 +16,6 @@ const views = computed(() => admin.draft.value!.views);
     <!-- Die letzte eingeschaltete Ansicht lässt sich nicht ausschalten -->
     <AvSwitch v-model="views.standard" :label="t('backoffice.views.standard')" :hint="t('backoffice.views.standardHint')" :disabled="views.standard && !views.expert" />
     <AvSwitch v-model="views.expert" :label="t('backoffice.views.expert')" :hint="t('backoffice.views.expertHint')" :disabled="views.expert && !views.standard" />
-    <AvSwitch v-model="views.poweredBy" :label="t('backoffice.views.poweredBy')" />
     <p v-if="!views.standard || !views.expert" class="views__note">{{ t('backoffice.views.atLeastOne') }}</p>
   </section>
 </template>

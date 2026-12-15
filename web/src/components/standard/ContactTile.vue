@@ -2,9 +2,10 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AvButton from '../ds/AvButton.vue';
+import AllData from './AllData.vue';
 import type { StandardModel } from '../../domain/standardModel';
 
-const props = defineProps<{ contact: NonNullable<StandardModel['contact']>; serial: string }>();
+const props = defineProps<{ contact: NonNullable<StandardModel['contact']>; serial?: string }>();
 const { t } = useI18n();
 
 const mailto = computed(() =>
@@ -38,11 +39,17 @@ const tel = computed(() => (props.contact.phone ? `tel:${props.contact.phone.rep
     <div v-if="mailto" class="ct__actions">
       <AvButton :href="mailto" size="md" class="ct__btn">{{ t('standard.contact.request') }}</AvButton>
     </div>
+    <AllData class="ct__all" :nodes="contact.tree" />
   </article>
 </template>
 
 <style scoped>
 .ct {
+  /* dunkle Fläche: Baum und Umschalter hell */
+  --av-muted: rgba(255, 255, 255, 0.74);
+  --av-line: rgba(255, 255, 255, 0.2);
+  --av-link: var(--av-accent-on-dark);
+  --av-link-hover: #ffffff;
   background: var(--av-text);
   color: #ffffff;
   padding: 32px;
@@ -130,5 +137,9 @@ const tel = computed(() => (props.contact.phone ? `tel:${props.contact.phone.rep
     padding: 9px 20px;
     min-height: 38px;
   }
+}
+.ct__all {
+  flex: 1 1 100%;
+  --av-text: #ffffff;
 }
 </style>

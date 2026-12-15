@@ -14,7 +14,12 @@
   --av-text: #1b1d26;
   --av-link: #00846d;
   --av-font: 'Raleway', 'Helvetica Neue', Arial, sans-serif;
+  --av-font-heading: 'Raleway', 'Helvetica Neue', Arial, sans-serif;
+  --av-body-weight: 400;
   --av-heading-weight: 700;
+  --av-title-size: 72px;
+  --av-base-size: 16px;
+  --av-eyebrow-tracking: 0.14em;
   --av-heading-strong: 800;
   --av-card-radius: 0px;
   --av-button-radius: 999px;
@@ -48,8 +53,17 @@ body {
 
 body {
   font-family: var(--av-font);
+  font-weight: var(--av-body-weight);
+  font-size: var(--av-base-size);
   color: var(--av-text);
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--av-font-heading);
 }
 
 /* Vuetify-Grundflächen auf das Design zurücksetzen */
@@ -102,7 +116,7 @@ select:focus-visible {
 .eyebrow {
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: var(--av-eyebrow-tracking);
   text-transform: uppercase;
   color: var(--av-link);
 }
@@ -149,11 +163,6 @@ select:focus-visible {
   color: #1b1d26;
   font-weight: 700;
   box-shadow: 0 1px 2px rgba(27, 29, 38, 0.06);
-}
-.seg.is-soon {
-  cursor: default;
-  color: #5c5f6b;
-  border: 1px dashed #cbccd2;
 }
 .seg:focus-visible {
   outline: 2px solid #1c5db3;

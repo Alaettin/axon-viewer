@@ -1,16 +1,31 @@
 import { z } from 'zod';
 
-/** Schriften, die das Backoffice anbietet. Arial ist eine Systemschrift, alle anderen kommen von Google Fonts. */
+/** Feste Schriftliste als Rückfall, wenn die Google-Liste nicht erreichbar ist. Arial ist eine Systemschrift. */
 export const FONTS = ['Raleway', 'Inter', 'Open Sans', 'Roboto', 'Source Sans 3', 'IBM Plex Sans', 'Poppins', 'Arial'] as const;
-export const SYSTEM_FONTS: readonly string[] = ['Arial'];
-export const HEADING_WEIGHTS = ['600', '700', '800', '900'] as const;
+export const SYSTEM_FONTS: readonly string[] = ['Arial', 'Helvetica', 'Verdana', 'Georgia'];
+export const FONT_WEIGHTS = ['300', '400', '500', '600', '700', '800', '900'] as const;
 export const RADII = ['0', '4', '8', '16'] as const;
 export const BUTTON_SHAPES = ['square', 'round', 'pill'] as const;
 export const SHADOWS = ['flat', 'soft', 'lift'] as const;
+export const TITLE_SIZES = { min: 40, max: 96 } as const;
+export const BASE_SIZES = { min: 14, max: 18 } as const;
+export const TRACKING = { min: 0, max: 0.2 } as const;
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Farbe als #RRGGBB');
+/** Name einer Google-Schrift oder Systemschrift; Muster verhindert, dass etwas anderes in die Font-URL gelangt. */
+const fontName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9 ]{1,59}$/, 'Schriftname');
+const shortText = z.string().max(300);
 
-export const brandingSchema = z.object({
+/** Text in beiden Sprachen; leer heißt „nicht gesetzt“. Angezeigt wird die gewählte Sprache, sonst Englisch. */
+export const i18nTextSchema = z.object({ en: shortText.default(''), de: shortText.default('') });
+
+/** http(s), mailto, tel oder leer; nichts, was im href Skript ausführen könnte. */
+const linkUrl = z
+  .string()
+  .max(500)
+  .refine((u) => u === '' || /^(https?:\/\/|mailto:|tel:)/i.test(u), 'Adresse mit https://, mailto: oder tel:');
+
+const brandingObject = z.object({
   /** Kennung der Vorlage, von der die Werte stammen; null bei eigener Gestaltung. */
   preset: z.string().nullable(),
   primary: hex,
@@ -18,8 +33,16 @@ export const brandingSchema = z.object({
   bg: hex,
   text: hex,
   link: hex,
-  font: z.enum(FONTS),
-  headingWeight: z.enum(HEADING_WEIGHTS),
+  headingFont: fontName,
+  bodyFont: fontName,
+  headingWeight: z.enum(FONT_WEIGHTS),
+  bodyWeight: z.enum(FONT_WEIGHTS),
+  /** Größe des Produkttitels auf dem Desktop in px; mobil anteilig kleiner. */
+  titleSize: z.number().int().min(TITLE_SIZES.min).max(TITLE_SIZES.max),
+  /** Grundgröße des Fließtexts in px */
+  baseSize: z.number().int().min(BASE_SIZES.min).max(BASE_SIZES.max),
+  /** Laufweite der Eyebrows in em */
+  eyebrowTracking: z.number().min(TRACKING.min).max(TRACKING.max),
   radius: z.enum(RADII),
   buttonShape: z.enum(BUTTON_SHAPES),
   shadow: z.enum(SHADOWS),
@@ -27,7 +50,30 @@ export const brandingSchema = z.object({
   logo: z.string().nullable(),
   logoDark: z.string().nullable(),
   favicon: z.string().nullable(),
+  /** eigenes Bannerbild; null zeigt das AXON-Keyvisual */
+  banner: z.string().nullable(),
+  showBanner: z.boolean(),
 });
+
+/** Ältere Fassungen hatten eine Schrift für alles (`font`) und weder Größen noch Banner. */
+function migrateBranding(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const b = { ...(raw as Record<string, unknown>) };
+  if (typeof b.font === 'string') {
+    b.headingFont ??= b.font;
+    b.bodyFont ??= b.font;
+    delete b.font;
+  }
+  b.bodyWeight ??= '400';
+  b.titleSize ??= 72;
+  b.baseSize ??= 16;
+  b.eyebrowTracking ??= 0.14;
+  b.banner ??= null;
+  b.showBanner ??= true;
+  return b;
+}
+
+export const brandingSchema = z.preprocess(migrateBranding, brandingObject);
 
 export const serverSchema = z.object({
   /** Base URL der Axon-Core-Instanz, z. B. https://rc.test.dti.neoception.dev/ */
@@ -42,21 +88,190 @@ export const viewsSchema = z
   .object({
     standard: z.boolean(),
     expert: z.boolean(),
-    poweredBy: z.boolean(),
   })
   .refine((v) => v.standard || v.expert, { message: 'Mindestens eine Ansicht muss eingeschaltet sein' });
 
-export const viewerConfigSchema = z.object({
-  server: serverSchema,
-  branding: brandingSchema,
-  views: viewsSchema,
+/** Fundstelle in der AAS: Teilmodell über semanticId, darin Property über semanticId oder idShort-Pfad. */
+const aasRef = { submodel: z.string().max(500), property: z.string().max(500) };
+
+/**
+ * Herkunft eines Werts im Kopfbereich. `auto` ist die eingebaute Regel (Typenschild),
+ * `none` blendet den Wert aus.
+ */
+export const slotSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('auto') }),
+  z.object({ mode: z.literal('none') }),
+  z.object({ mode: z.literal('fixed'), text: i18nTextSchema }),
+  z.object({ mode: z.literal('aas'), ...aasRef }),
+]);
+
+export const KPI_BUILTINS = ['documents', 'co2', 'protection', 'year'] as const;
+
+export const kpiSchema = z.object({
+  /** leer: Bezeichnung der eingebauten Kennzahl bzw. idShort der Property */
+  label: i18nTextSchema,
+  source: z.discriminatedUnion('type', [
+    z.object({ type: z.enum(KPI_BUILTINS) }),
+    z.object({ type: z.literal('aas'), ...aasRef }),
+  ]),
 });
 
-export type Branding = z.infer<typeof brandingSchema>;
+export const headerSchema = z.object({
+  /** erste Zeile über dem Titel, zwei Werte mit „ · “ verbunden (Vorgabe: Hersteller, Produktfamilie) */
+  line1: slotSchema,
+  line2: slotSchema,
+  title: slotSchema,
+  serial: slotSchema,
+  /** Bezeichnung über der Seriennummer; leer heißt „Seriennummer“ */
+  serialLabel: i18nTextSchema,
+  kpis: z.array(kpiSchema).max(4),
+});
+
+/** Welche semanticIds eine Spezialkachel auslösen. */
+export const tilesSchema = z.object({
+  nameplate: z.array(z.string().min(1).max(500)).max(20),
+  handover: z.array(z.string().min(1).max(500)).max(20),
+  technical: z.array(z.string().min(1).max(500)).max(20),
+  carbon: z.array(z.string().min(1).max(500)).max(20),
+});
+
+export const footerLinkSchema = z.object({ label: i18nTextSchema, url: linkUrl });
+
+export const SOCIAL_NETWORKS = ['linkedin', 'youtube', 'x', 'instagram', 'facebook', 'xing'] as const;
+
+export const footerSchema = z.object({
+  enabled: z.boolean(),
+  /** Hintergrund; null nimmt die Hero-Farbe */
+  background: hex.nullable(),
+  company: z.object({
+    name: shortText,
+    /** Adresse, eine Zeile je Zeilenumbruch */
+    address: z.string().max(500),
+    phone: shortText,
+    email: shortText,
+  }),
+  columns: z.array(z.object({ title: i18nTextSchema, links: z.array(footerLinkSchema).max(8) })).max(4),
+  legal: z.array(footerLinkSchema).max(6),
+  social: z.object(Object.fromEntries(SOCIAL_NETWORKS.map((n) => [n, linkUrl])) as Record<(typeof SOCIAL_NETWORKS)[number], typeof linkUrl>),
+  copyright: i18nTextSchema,
+  poweredBy: z.boolean(),
+});
+
+/**
+ * semanticIds der IDTA-Teilmodelle, geprüft gegen admin-shell-io/submodel-templates am 15.12.2026.
+ * Neueste Fassung jeweils zuerst.
+ */
+export const KNOWN_TILE_SEMANTICS = {
+  nameplate: [
+    { id: 'https://admin-shell.io/idta/cds/nameplate/4', label: 'Digital Nameplate 4.0' },
+    { id: 'https://admin-shell.io/idta/nameplate/3/0/Nameplate', label: 'Digital Nameplate 3.0' },
+    { id: 'https://admin-shell.io/zvei/nameplate/2/0/Nameplate', label: 'Digital Nameplate 2.0' },
+  ],
+  handover: [
+    { id: '0173-1#01-AHF578#003', label: 'Handover Documentation 2.0' },
+    { id: '0173-1#01-AHF578#001', label: 'Handover Documentation 1.2' },
+  ],
+  technical: [
+    { id: '0173-1#01-AHX837#002', label: 'Technical Data 2.0' },
+    { id: 'https://admin-shell.io/ZVEI/TechnicalData/Submodel/1/2', label: 'Technical Data 1.2' },
+  ],
+  carbon: [
+    { id: 'https://admin-shell.io/idta/CarbonFootprint/CarbonFootprint/1/0', label: 'Carbon Footprint 1.0' },
+    { id: 'https://admin-shell.io/idta/CarbonFootprint/CarbonFootprint/0/9', label: 'Carbon Footprint 0.9' },
+  ],
+} as const;
+
+export type TileKind = keyof typeof KNOWN_TILE_SEMANTICS;
+
+export function defaultTiles(): z.infer<typeof tilesSchema> {
+  return {
+    nameplate: KNOWN_TILE_SEMANTICS.nameplate.map((s) => s.id),
+    handover: KNOWN_TILE_SEMANTICS.handover.map((s) => s.id),
+    technical: KNOWN_TILE_SEMANTICS.technical.map((s) => s.id),
+    carbon: KNOWN_TILE_SEMANTICS.carbon.map((s) => s.id),
+  };
+}
+
+export function defaultHeader(): z.infer<typeof headerSchema> {
+  const empty = { en: '', de: '' };
+  return {
+    line1: { mode: 'auto' },
+    line2: { mode: 'auto' },
+    title: { mode: 'auto' },
+    serial: { mode: 'auto' },
+    serialLabel: { ...empty },
+    kpis: KPI_BUILTINS.map((type) => ({ label: { ...empty }, source: { type } })),
+  };
+}
+
+export function defaultFooter(poweredBy = true): z.infer<typeof footerSchema> {
+  return {
+    enabled: false,
+    background: null,
+    company: { name: '', address: '', phone: '', email: '' },
+    columns: [],
+    legal: [],
+    social: Object.fromEntries(SOCIAL_NETWORKS.map((n) => [n, ''])) as Record<(typeof SOCIAL_NETWORKS)[number], string>,
+    copyright: { en: '', de: '' },
+    poweredBy,
+  };
+}
+
+/** Ältere Fassungen hatten „Powered by“ unter den Ansichten und weder Kopf, Kacheln noch Fußzeile. */
+function migrateConfig(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const c = { ...(raw as Record<string, unknown>) };
+  const views = c.views && typeof c.views === 'object' ? { ...(c.views as Record<string, unknown>) } : undefined;
+  const poweredBy = typeof views?.poweredBy === 'boolean' ? views.poweredBy : true;
+  if (views) {
+    delete views.poweredBy;
+    c.views = views;
+  }
+  c.header ??= defaultHeader();
+  c.tiles ??= defaultTiles();
+  c.footer ??= defaultFooter(poweredBy);
+  return c;
+}
+
+export const viewerConfigSchema = z.preprocess(
+  migrateConfig,
+  z.object({
+    server: serverSchema,
+    branding: brandingSchema,
+    views: viewsSchema,
+    header: headerSchema,
+    tiles: tilesSchema,
+    footer: footerSchema,
+  }),
+);
+
+/** Werte einer Vorlage: alles Gestalterische, keine Dateien. */
+export const presetValuesSchema = brandingObject.omit({ preset: true, logo: true, logoDark: true, favicon: true, banner: true, showBanner: true });
+
+export const customPresetSchema = z.object({
+  id: z.string().regex(/^c-[a-z0-9]{6,32}$/),
+  name: z.string().trim().min(1).max(40),
+  values: presetValuesSchema,
+});
+
+/** Was das Backoffice beim Speichern einer Vorlage schickt. */
+export const presetInputSchema = customPresetSchema.omit({ id: true });
+
+export type Branding = z.infer<typeof brandingObject>;
 export type ServerSettings = z.infer<typeof serverSchema>;
 export type ViewSettings = z.infer<typeof viewsSchema>;
+export type I18nText = z.infer<typeof i18nTextSchema>;
+export type Slot = z.infer<typeof slotSchema>;
+export type KpiDef = z.infer<typeof kpiSchema>;
+export type HeaderSettings = z.infer<typeof headerSchema>;
+export type TileSettings = z.infer<typeof tilesSchema>;
+export type FooterSettings = z.infer<typeof footerSchema>;
+export type FooterLink = z.infer<typeof footerLinkSchema>;
+export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
 export type ViewerConfig = z.infer<typeof viewerConfigSchema>;
-export type FontName = (typeof FONTS)[number];
+export type PresetValues = z.infer<typeof presetValuesSchema>;
+export type CustomPreset = z.infer<typeof customPresetSchema>;
+export type FontWeight = (typeof FONT_WEIGHTS)[number];
 
 /** Was der Dienst speichert und dem Backoffice zeigt. */
 export interface ConfigDocument {
@@ -64,6 +279,15 @@ export interface ConfigDocument {
   published: ViewerConfig | null;
   updatedAt: string | null;
   publishedAt: string | null;
+  /** eigene Vorlagen; nicht Teil von Entwurf oder Veröffentlichung */
+  presets: CustomPreset[];
+}
+
+/** Text in der gewählten Sprache, sonst Englisch, sonst Deutsch. */
+export function textIn(t: I18nText | undefined, locale: string): string {
+  if (!t) return '';
+  const lang = locale.slice(0, 2).toLowerCase() === 'de' ? 'de' : 'en';
+  return (t[lang] || t.en || t.de || '').trim();
 }
 
 /** Ob der Entwurf von der veröffentlichten Fassung abweicht. */

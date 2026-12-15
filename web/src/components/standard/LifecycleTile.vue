@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import TileHead from './TileHead.vue';
+import AllData from './AllData.vue';
+import type { DataNode } from '../../domain/dataTree';
 import icon from '../../assets/ds/icons/trend-down.svg';
 import type { LifecycleEvent } from '../../domain/standardModel';
 
-defineProps<{ events: LifecycleEvent[] }>();
+defineProps<{ events: LifecycleEvent[]; tree?: DataNode[] }>();
 const { t, te } = useI18n();
 
 function title(e: LifecycleEvent) {
@@ -32,6 +34,7 @@ function title(e: LifecycleEvent) {
         </span>
       </li>
     </ol>
+    <AllData v-if="tree" :nodes="tree" />
   </article>
 </template>
 

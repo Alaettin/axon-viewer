@@ -1,0 +1,38 @@
+import { computed, ref, shallowRef } from 'vue';
+import { createAasApi } from '../api/aasApi';
+import type { Submodel } from '../domain/aasTypes';
+import { useAdminStore } from '../di/inject';
+
+/** Lädt das Test-Asset von der Seite AAS-Server, damit das Backoffice echte Werte zur Auswahl zeigt. */
+export function useTestAsset() {
+  const admin = useAdminStore();
+  const server = computed(() => admin.draft.value!.server);
+  const submodels = shallowRef<Submodel[]>([]);
+  const loading = ref(false);
+  const error = ref<string | null>(null);
+  const loadedFor = ref<string | null>(null);
+
+  async function load() {
+    const s = server.value;
+    if (!s.baseUrl || !s.aasIdTemplate || !s.testItemId) {
+      error.value = 'missing';
+      return;
+    }
+    loading.value = true;
+    error.value = null;
+    try {
+      const api = createAasApi(s);
+      const shell = (await api.shell(s.testItemId)).data;
+      const ids = (shell.submodels ?? []).map((r) => r.keys?.find((k) => k.type === 'Submodel')?.value ?? r.keys?.[0]?.value).filter((id): id is string => !!id);
+      const settled = await Promise.allSettled(ids.map((id) => api.submodel(id)));
+      submodels.value = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value.data] : []));
+      loadedFor.value = s.testItemId;
+    } catch (e) {
+      error.value = (e as Error).message;
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  return { submodels, loading, error, loadedFor, load, testItemId: computed(() => server.value.testItemId) };
+}

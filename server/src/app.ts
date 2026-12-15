@@ -5,11 +5,12 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import fastifyJwt from '@fastify/jwt';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
-import { publishProblems, viewerConfigSchema, type ConfigDocument } from '@axon-viewer/shared';
+import { customPresetSchema, isBuiltinPreset, presetInputSchema, publishProblems, viewerConfigSchema, type ConfigDocument } from '@axon-viewer/shared';
+import { createFontCatalog, googleFontSource, type FontSource } from './fonts';
 import type { Env } from './env';
 import { ConfigStore } from './store';
 
-export const UPLOAD_SLOTS = ['logo', 'logoDark', 'favicon'] as const;
+export const UPLOAD_SLOTS = ['logo', 'logoDark', 'favicon', 'banner'] as const;
 type UploadSlot = (typeof UPLOAD_SLOTS)[number];
 
 const UPLOAD_TYPES: Record<string, string> = {
@@ -38,9 +39,12 @@ function publicView(doc: ConfigDocument) {
 export interface BuildOptions {
   env: Env;
   logger?: boolean;
+  /** Quelle der Google-Schriftliste; Tests setzen eine eigene ein */
+  fontSource?: FontSource;
 }
 
-export async function buildApp({ env, logger = false }: BuildOptions): Promise<FastifyInstance> {
+export async function buildApp({ env, logger = false, fontSource = googleFontSource }: BuildOptions): Promise<FastifyInstance> {
+  const fontCatalog = createFontCatalog(fontSource);
   const app = Fastify({ logger, bodyLimit: 256 * 1024 });
   const store = new ConfigStore(env.dataDir);
 
@@ -89,10 +93,37 @@ export async function buildApp({ env, logger = false }: BuildOptions): Promise<F
       // Dateien ändert nur der Upload-Weg, nie das Formular
       const draft = {
         ...parsed.data,
-        branding: { ...parsed.data.branding, logo: current.branding.logo, logoDark: current.branding.logoDark, favicon: current.branding.favicon },
+        branding: {
+          ...parsed.data.branding,
+          logo: current.branding.logo,
+          logoDark: current.branding.logoDark,
+          favicon: current.branding.favicon,
+          banner: current.branding.banner,
+        },
       };
       return store.saveDraft(draft);
     });
+
+    // Eigene Vorlagen: gleicher Name überschreibt, mitgelieferte bleiben unberührt
+    admin.post<{ Body: unknown }>('/api/admin/presets', async (req, reply) => {
+      const parsed = presetInputSchema.safeParse(req.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'Ungültige Vorlage', issues: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
+      const doc = store.read();
+      const existing = doc.presets.find((p) => p.name.toLowerCase() === parsed.data.name.toLowerCase());
+      const preset = customPresetSchema.parse({ id: existing?.id ?? `c-${randomBytes(6).toString('hex')}`, ...parsed.data });
+      const presets = existing ? doc.presets.map((p) => (p.id === existing.id ? preset : p)) : [...doc.presets, preset];
+      if (presets.length > 50) return reply.code(400).send({ error: 'Höchstens 50 eigene Vorlagen' });
+      return store.savePresets(presets);
+    });
+
+    admin.delete<{ Params: { id: string } }>('/api/admin/presets/:id', async (req, reply) => {
+      if (isBuiltinPreset(req.params.id)) return reply.code(400).send({ error: 'Mitgelieferte Vorlagen lassen sich nicht löschen' });
+      const doc = store.read();
+      if (!doc.presets.some((p) => p.id === req.params.id)) return reply.code(404).send({ error: 'Vorlage nicht gefunden' });
+      return store.savePresets(doc.presets.filter((p) => p.id !== req.params.id));
+    });
+
+    admin.get('/api/admin/fonts', async () => fontCatalog());
 
     admin.post('/api/admin/publish', async (_req, reply) => {
       const doc = store.read();
@@ -147,7 +178,8 @@ export async function buildApp({ env, logger = false }: BuildOptions): Promise<F
 
   // Gebautes Frontend, alle übrigen GET-Pfade gehen an die Single-Page-App
   if (existsSync(join(env.webDist, 'index.html'))) {
-    await app.register(fastifyStatic, { root: env.webDist, wildcard: false });
+    // wildcard: true liest Dateien bei jedem Aufruf; nach einem neuen Build sind neue Chunks ohne Neustart da
+    await app.register(fastifyStatic, { root: env.webDist, wildcard: true });
     app.setNotFoundHandler((req, reply) => {
       if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html');
       return reply.code(404).send({ error: 'Nicht gefunden' });

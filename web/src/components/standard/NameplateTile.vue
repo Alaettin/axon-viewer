@@ -1,29 +1,57 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import type { RouteLocationRaw } from 'vue-router';
+import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import TileHead from './TileHead.vue';
+import AllData from './AllData.vue';
 import icon from '../../assets/ds/icons/service.svg';
-import type { Field } from '../../domain/standardModel';
-import { useIsMobile } from '../../composables/useIsMobile';
+import type { Field, StandardModel } from '../../domain/standardModel';
 
-const props = defineProps<{ fields: Field[]; allTo: RouteLocationRaw | null }>();
-const { t } = useI18n();
-const mobile = useIsMobile();
-const shown = computed(() => (mobile.value ? props.fields.slice(0, 6) : props.fields.slice(0, 8)));
-const label = (f: Field) => f.label ?? t(`standard.field.${f.key}`);
+/** Digitales Typenschild: Logo, Kernangaben, Anschrift und Kennzeichnungen als Plaketten. */
+defineProps<{ nameplate: NonNullable<StandardModel['nameplate']> }>();
+const { t, te } = useI18n();
+const label = (f: Field) => f.label ?? (te(`standard.field.${f.key}`) ? t(`standard.field.${f.key}`) : f.key);
+const logoFailed = ref(false);
+const failedMarks = ref(new Set<number>());
 </script>
 
 <template>
   <article class="tile np">
-    <TileHead :icon="icon" tone="blue" :title="t('standard.nameplate.title')" :sub="t('standard.nameplate.sub')" :link-to="allTo" :link-text="t('standard.nameplate.all')" />
-    <dl class="np__grid">
-      <div v-for="f in shown" :key="f.key">
+    <TileHead :icon="icon" tone="blue" :title="t('standard.nameplate.title')" :sub="t('standard.nameplate.sub')">
+      <template v-if="nameplate.logo && !logoFailed" #end>
+        <img class="np__logo" :src="nameplate.logo" :alt="t('standard.nameplate.logo')" @error="logoFailed = true" />
+      </template>
+    </TileHead>
+
+    <dl v-if="nameplate.fields.length" class="np__grid">
+      <div v-for="f in nameplate.fields" :key="f.key">
         <dt>{{ label(f) }}</dt>
-        <dd>{{ f.value }}</dd>
+        <dd :class="{ mono: ['serial', 'articleNumber', 'orderCode', 'productType', 'batch'].includes(f.key) }">{{ f.value }}</dd>
       </div>
     </dl>
-    <router-link v-if="allTo && mobile" :to="allTo" class="more-link">{{ t('standard.nameplate.all') }}</router-link>
+
+    <div v-if="nameplate.address || nameplate.markings.length" class="np__foot">
+      <div v-if="nameplate.address" class="np__address">
+        <span class="eyebrow">{{ t('standard.nameplate.address') }}</span>
+        <span>{{ nameplate.address }}</span>
+      </div>
+      <div v-if="nameplate.markings.length" class="np__marks">
+        <span class="eyebrow">{{ t('standard.nameplate.markings') }}</span>
+        <ul class="np__mark-list">
+          <li
+            v-for="(m, i) in nameplate.markings"
+            :key="i"
+            class="np__mark"
+            :title="[m.certificate && t('standard.nameplate.certificate', { id: m.certificate }), m.validUntil && t('standard.nameplate.validUntil', { date: m.validUntil })].filter(Boolean).join(' · ') || undefined"
+          >
+            <img v-if="m.image && !failedMarks.has(i)" :src="m.image" :alt="m.name" @error="failedMarks.add(i)" />
+            <span v-else class="np__mark-name">{{ m.name }}</span>
+            <span v-if="m.image && !failedMarks.has(i) && m.name" class="np__mark-cap">{{ m.name }}</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <AllData :nodes="nameplate.tree" />
   </article>
 </template>
 
@@ -34,21 +62,85 @@ const label = (f: Field) => f.label ?? t(`standard.field.${f.key}`);
   flex-direction: column;
   gap: 28px;
 }
+.np__logo {
+  flex: 0 0 auto;
+  max-width: 140px;
+  max-height: 48px;
+  object-fit: contain;
+}
 .np__grid {
   margin: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 28px 24px;
+  gap: 24px;
 }
 dt {
   font-size: 13px;
-  color: #43454f;
+  color: var(--av-muted);
 }
 dd {
   margin: 6px 0 0;
   font-size: 18px;
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+dd.mono {
+  font-size: 16px;
+  font-weight: 500;
+}
+.np__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 48px;
+  padding-top: 24px;
+  border-top: 1px solid var(--av-line);
+}
+.np__address,
+.np__marks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: calc(var(--av-base-size) - 1px);
+  min-width: 0;
+}
+.np__address {
+  flex: 1 1 240px;
+}
+.np__marks {
+  flex: 2 1 320px;
+}
+.np__mark-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.np__mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--av-line-strong);
+  border-radius: 6px;
+  background: #ffffff;
+}
+.np__mark img {
+  height: 30px;
+  width: auto;
+  max-width: 80px;
+  object-fit: contain;
+}
+.np__mark-name {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.np__mark-cap {
+  font-size: 12px;
+  color: var(--av-muted);
 }
 @media (max-width: 1099px) {
   .np__grid {
@@ -58,14 +150,21 @@ dd {
 @media (max-width: 759px) {
   .np {
     padding: 22px 20px;
-    gap: 16px;
+    gap: 18px;
   }
   .np__grid {
     gap: 16px 12px;
   }
+  .np__logo {
+    max-width: 96px;
+    max-height: 36px;
+  }
   dd {
     margin-top: 4px;
     font-size: 16px;
+  }
+  .np__foot {
+    padding-top: 16px;
   }
 }
 </style>

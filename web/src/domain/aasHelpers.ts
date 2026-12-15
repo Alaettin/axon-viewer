@@ -6,7 +6,8 @@ export function pickLang(list: LangString[] | undefined | null, locale: string):
   if (!Array.isArray(list) || list.length === 0) return undefined;
   const lang = locale.slice(0, 2).toLowerCase();
   const by = (l: string) => list.find((s) => s.language?.toLowerCase().startsWith(l))?.text;
-  return by(lang) ?? by('en') ?? by('de') ?? list[0]?.text;
+  // gewählte Sprache, dann Englisch, dann der erste vorhandene Eintrag
+  return by(lang) ?? by('en') ?? list[0]?.text;
 }
 
 export function semanticIdOf(x: { semanticId?: Reference } | undefined): string {

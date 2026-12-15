@@ -1,3 +1,4 @@
+import { defaultHeader, defaultTiles, type HeaderSettings, type TileKind, type TileSettings } from '@axon-viewer/shared';
 import type { AssetAdministrationShell, Submodel, SubmodelElement } from './aasTypes';
 import {
   childPath,
@@ -15,22 +16,21 @@ import {
   labelOf,
   matches,
   pickLang,
-  unitOf,
+  semanticIdOf,
   type SemanticMatcher,
 } from './aasHelpers';
+import { buildDataTree, readableValue, type DataNode } from './dataTree';
+import { resolveKpis, resolveSlot, type ResolvedKpi } from './headerModel';
 
-/** Wie die Teilmodelle erkannt werden: semanticId zuerst, idShort als Ersatz. */
+/**
+ * Teilmodelle ohne eigene Einstellung im Backoffice: semanticId zuerst, idShort als Ersatz.
+ * Typenschild, Dokumentation, Technische Daten und CO₂ kommen aus `config.tiles`.
+ */
 export const SM = {
-  nameplate: { idShort: ['Nameplate'], semantic: [/nameplate/i, '0173-1#01-AHD205'] },
-  technical: { idShort: ['TechnicalData'], semantic: [/TechnicalData/i, '0173-1#01-AHX837'] },
-  handover: { idShort: ['HandoverDocumentation'], semantic: [/HandoverDocumentation/i, '0173-1#01-AHF578'] },
-  carbon: { idShort: ['CarbonFootprint'], semantic: [/CarbonFootprint/i, '0173-1#01-AHE712'] },
   contact: { idShort: ['ContactInformation', 'ContactInformations'], semantic: [/ContactInformation/i] },
   hierarchy: { idShort: ['HierarchicalStructures'], semantic: [/HierarchicalStructures/i] },
   pcn: { idShort: ['ProductChangeNotifications'], semantic: ['0173-1#01-AHE582', /ProductChangeNotification/i] },
 } satisfies Record<string, SemanticMatcher>;
-
-export type KnownSubmodel = keyof typeof SM;
 
 export interface Field {
   /** Schlüssel für die Übersetzung, oder fertiger Text bei freien Daten */
@@ -39,17 +39,35 @@ export interface Field {
   value: string;
 }
 
-export interface Kpi {
-  key: 'protection' | 'documents' | 'co2' | 'year';
-  value: string;
+export interface Marking {
+  name: string;
+  image?: string;
+  certificate?: string;
+  validUntil?: string;
 }
 
 export interface DocumentItem {
   /** fehlt, wenn die Instanz keinen Titel liefert */
   title?: string;
+  subtitle?: string;
   kind: string;
+  /** Sprachen groß, mit „ · “ verbunden */
   languages: string;
   href: string | null;
+  preview?: string;
+  version?: string;
+  date?: string;
+  /** VDI-2770-Klasse, z. B. 02-01 */
+  classId?: string;
+  className?: string;
+}
+
+export interface CarbonPart {
+  kind: 'pcf' | 'tcf';
+  /** Lebenszyklusphasen, wie die AAS sie nennt (A1-A3, B, …) */
+  phases: string[];
+  value: number;
+  label: string;
 }
 
 export interface LifecycleEvent {
@@ -61,12 +79,20 @@ export interface LifecycleEvent {
   done: boolean;
 }
 
+interface WithTree {
+  submodelId: string;
+  /** alle Elemente des Teilmodells für „Alle Daten anzeigen“ */
+  tree: DataNode[];
+}
+
 export interface StandardModel {
   hero: {
+    /** erste und zweite Angabe über dem Titel (Vorgabe: Hersteller, Produktfamilie) */
     manufacturer?: string;
     family?: string;
     designation: string;
-    serial: string;
+    /** leer, wenn das Backoffice die Seriennummer ausblendet */
+    serial?: string;
     productLink?: string;
     /** globalAssetId der Schale, wird beim Klick auf den QR-Code kopiert */
     assetId?: string;
@@ -74,15 +100,29 @@ export interface StandardModel {
     assetKind?: string;
     thumbnailUrl?: string;
   };
-  kpis: Kpi[];
-  nameplate?: { submodelId: string; fields: Field[] };
-  technical?: { submodelId: string; items: Field[]; total: number };
-  documents?: { submodelId: string; items: DocumentItem[]; total: number };
-  carbon?: { submodelId: string; total: string; parts: { kind: 'pcf' | 'tcf'; phase?: string; value: number; label: string }[] };
-  lifecycle?: { events: LifecycleEvent[] };
-  contact?: { submodelId: string; company?: string; person?: string; phone?: string; email?: string; address?: string };
-  structure?: { submodelId: string; root: string; children: string[] };
-  others: { submodelId: string; idShort: string; title: string; items: Field[] }[];
+  kpis: ResolvedKpi[];
+  nameplate?: WithTree & { logo?: string; fields: Field[]; address?: string; markings: Marking[] };
+  technical?: WithTree & {
+    items: Field[];
+    total: number;
+    classifications: { system: string; classId: string; name?: string }[];
+    groups: { title: string; items: Field[] }[];
+    images: string[];
+  };
+  documents?: WithTree & { items: DocumentItem[]; total: number };
+  carbon?: WithTree & {
+    total: string;
+    parts: CarbonPart[];
+    methods: string[];
+    /** Bezugsgröße, z. B. „1 piece“ */
+    reference?: string;
+    published?: string;
+    expires?: string;
+  };
+  lifecycle?: { events: LifecycleEvent[]; tree?: DataNode[] };
+  contact?: WithTree & { company?: string; person?: string; phone?: string; email?: string; address?: string };
+  structure?: WithTree & { root: string; children: string[] };
+  others: (WithTree & { idShort: string; title: string })[];
 }
 
 export interface BuildContext {
@@ -91,19 +131,76 @@ export interface BuildContext {
   itemId: string;
   today?: string;
   thumbnailUrl?: string;
+  /** Kopfbereich aus dem Backoffice; ohne Angabe die eingebaute Regel */
+  header?: HeaderSettings;
+  /** semanticIds der Spezialkacheln; ohne Angabe alle bekannten IDTA-Fassungen */
+  tiles?: TileSettings;
 }
 
+const norm = (s: string) => s.trim().toLowerCase().replace(/\/+$/, '');
+
+/** Ob ein Teilmodell eine der eingestellten semanticIds trägt. */
+export function isTileSubmodel(sm: Submodel, ids: readonly string[]): boolean {
+  const sem = norm(semanticIdOf(sm));
+  return !!sem && ids.some((id) => norm(id) === sem);
+}
+
+/** idShort genau oder mit Zählsuffix der Vorlagen (Document01, Language__00__). */
+function byName(list: SubmodelElement[] | undefined, ...names: string[]): SubmodelElement | undefined {
+  const res = names.map((n) => new RegExp(`^${n}(\\d+|__\\d+__)?$`, 'i'));
+  return list?.find((e) => !!e.idShort && res.some((r) => r.test(e.idShort!)));
+}
+
+function allByName(list: SubmodelElement[] | undefined, ...names: string[]): SubmodelElement[] {
+  const res = names.map((n) => new RegExp(`^${n}(\\d+|__\\d+__)?$`, 'i'));
+  return (list ?? []).filter((e) => !!e.idShort && res.some((r) => r.test(e.idShort!)));
+}
+
+function text(list: SubmodelElement[] | undefined, locale: string, ...names: string[]): string | undefined {
+  for (const n of names) {
+    const v = displayValue(byName(list, n), locale);
+    if (v) return v;
+  }
+  return undefined;
+}
+
+/** Kinder einer Liste, oder die gleichnamigen Geschwister bei Vorlagen ohne Liste. */
+function entries(list: SubmodelElement[] | undefined, listNames: string[], itemNames: string[]): { el: SubmodelElement; path: string }[] {
+  const container = byName(list, ...listNames);
+  if (container?.modelType === 'SubmodelElementList' || (container && isContainer(container) && listNames.includes(container.idShort ?? ''))) {
+    return childrenOf(container).map((el, i) => ({ el, path: childPath(container.idShort ?? '', container, el, i) }));
+  }
+  return allByName(list, ...itemNames).map((el) => ({ el, path: el.idShort ?? '' }));
+}
+
+/* Typenschild 2.0, 3.0 und 4.0: gleiche Bedeutung, teils neue idShorts */
+const NP = {
+  manufacturer: ['ManufacturerName'],
+  designation: ['ManufacturerProductDesignation', 'ModelNameOfProduct', 'TypeNameOfProduct'],
+  family: ['ManufacturerProductFamily', 'FamilyNameOfProduct', 'ManufacturerProductRoot'],
+  serial: ['SerialNumber'],
+  uri: ['URIOfTheProduct', 'UniqueProductIdentifier'],
+  year: ['YearOfConstruction'],
+  date: ['DateOfManufacture'],
+};
+
 const NAMEPLATE_FIELDS: { key: string; ids: string[]; kind?: 'date' | 'country' }[] = [
-  { key: 'manufacturer', ids: ['ManufacturerName'] },
-  { key: 'articleNumber', ids: ['ProductArticleNumberOfManufacturer', 'OrderCodeOfManufacturer', 'ManufacturerArticleNumber'] },
-  { key: 'productType', ids: ['ManufacturerProductType'] },
+  { key: 'manufacturer', ids: NP.manufacturer },
+  { key: 'productRoot', ids: ['ManufacturerProductRoot', 'TypeNameOfProduct'] },
+  { key: 'family', ids: ['ManufacturerProductFamily', 'FamilyNameOfProduct'] },
+  { key: 'productType', ids: ['ManufacturerProductType', 'CodeOfProduct'] },
+  { key: 'model', ids: ['ModelNameOfProduct'] },
+  { key: 'articleNumber', ids: ['ProductArticleNumberOfManufacturer', 'ArticleNumber', 'ManufacturerArticleNumber'] },
+  { key: 'orderCode', ids: ['OrderCodeOfManufacturer', 'OrderCodeOfProduct'] },
+  { key: 'serial', ids: NP.serial },
+  { key: 'batch', ids: ['ProductBatchOrLotId', 'BatchNumber'] },
   { key: 'hardware', ids: ['HardwareVersion'] },
   { key: 'firmware', ids: ['FirmwareVersion'] },
   { key: 'software', ids: ['SoftwareVersion'] },
-  { key: 'family', ids: ['ManufacturerProductFamily'] },
-  { key: 'dateOfManufacture', ids: ['DateOfManufacture'], kind: 'date' },
-  { key: 'yearOfConstruction', ids: ['YearOfConstruction'] },
+  { key: 'dateOfManufacture', ids: NP.date, kind: 'date' },
+  { key: 'yearOfConstruction', ids: NP.year },
   { key: 'origin', ids: ['CountryOfOrigin'], kind: 'country' },
+  { key: 'facility', ids: ['UniqueFacilityIdentifier', 'FacilityId'] },
 ];
 
 function first(list: SubmodelElement[] | undefined, ids: string[], locale: string): string | undefined {
@@ -114,7 +211,7 @@ function first(list: SubmodelElement[] | undefined, ids: string[], locale: strin
   return undefined;
 }
 
-/** Alle einfachen Werte eines Teilbaums mit Pfad, in Lesereihenfolge. */
+/** Alle einfachen Werte eines Teilbaums, in Lesereihenfolge. */
 export function leafValues(
   list: SubmodelElement[] | undefined,
   locale: string,
@@ -126,7 +223,7 @@ export function leafValues(
       if (skip(el)) continue;
       if (isContainer(el)) walk(childrenOf(el));
       else if (el.modelType !== 'File' && el.modelType !== 'Blob') {
-        const v = displayValue(el, locale);
+        const v = readableValue(el, locale);
         if (v !== undefined) out.push({ el, value: v });
       }
     }
@@ -135,45 +232,137 @@ export function leafValues(
   return out;
 }
 
-function withUnit(el: SubmodelElement, value: string, locale: string): string {
-  const unit = unitOf(el);
-  const shown = el.modelType === 'Property' && /^(xs:)?(double|float|decimal|int|integer|long|short)$/.test(el.valueType ?? '') ? formatNumber(value, locale) : value;
-  return unit ? `${shown} ${unit}` : shown;
+function addressOf(el: SubmodelElement | undefined, locale: string): string | undefined {
+  if (!el) return undefined;
+  const kids = childrenOf(el);
+  const v = (...n: string[]) => text(kids, locale, ...n);
+  const street = [v('Street', 'StreetName'), v('StreetNo', 'HouseNumber')].filter(Boolean).join(' ');
+  const city = [v('Zipcode', 'PostalCode', 'ZipCode'), v('CityTown', 'CityName')].filter(Boolean).join(' ');
+  const country = v('NationalCode', 'CountryCode', 'Country');
+  const parts = [street, city, country ? countryName(country, locale) : undefined].filter(Boolean);
+  return parts.length ? parts.join(', ') : undefined;
 }
 
-function buildNameplate(sm: Submodel, locale: string) {
+function buildNameplate(sm: Submodel, ctx: BuildContext): NonNullable<StandardModel['nameplate']> {
   const els = sm.submodelElements;
   const fields: Field[] = [];
   for (const f of NAMEPLATE_FIELDS) {
-    const v = first(els, f.ids, locale);
+    const v = first(els, f.ids, ctx.locale);
     if (!v) continue;
-    const value = f.kind === 'date' ? formatDate(v, locale) : f.kind === 'country' ? countryName(v, locale) : v;
+    const value = f.kind === 'date' ? formatDate(v, ctx.locale) : f.kind === 'country' ? countryName(v, ctx.locale) : v;
     fields.push({ key: f.key, value });
   }
-  const markings = findChild(els, { idShort: ['Markings'] });
-  const names = childrenOf(markings ?? ({ modelType: 'x' } as SubmodelElement))
-    .map((m) => displayValue(findChild(childrenOf(m), { idShort: ['MarkingName'] }), locale))
-    .filter((v): v is string => !!v && !isAbsoluteUrl(v));
-  if (names.length) fields.push({ key: 'markings', value: names.join(' · ') });
-  return fields;
+  const logoEl = byName(els, 'CompanyLogo');
+  const logoValue = typeof logoEl?.value === 'string' && logoEl.value ? logoEl.value : undefined;
+  const markings: Marking[] = [];
+  for (const { el, path } of entries(els, ['Markings'], ['Marking'])) {
+    const kids = childrenOf(el);
+    const name = text(kids, ctx.locale, 'MarkingName', 'TypeOfConformityRegulation');
+    const fileEl = byName(kids, 'MarkingFile');
+    const file = typeof fileEl?.value === 'string' && fileEl.value ? fileEl.value : undefined;
+    const isImage = !!file && (/^image\//.test(fileEl?.contentType ?? '') || /\.(png|jpe?g|svg|gif|webp)(\?|$)/i.test(file));
+    const until = text(kids, ctx.locale, 'ExpiryDate', 'EndOfValidity');
+    const m: Marking = {
+      name: name && !isAbsoluteUrl(name) ? name : '',
+      certificate: text(kids, ctx.locale, 'DesignationOfCertificateOrApproval', 'IdentifierOfCertificate'),
+      validUntil: until ? formatDate(until, ctx.locale) : undefined,
+    };
+    if (isImage) m.image = fileUrl(ctx.baseUrl, sm.id, `${path}.${fileEl!.idShort}`, file!);
+    if (m.name || m.image) markings.push(m);
+  }
+  return {
+    submodelId: sm.id,
+    tree: buildDataTree(sm, ctx),
+    logo: logoValue ? fileUrl(ctx.baseUrl, sm.id, logoEl!.idShort ?? 'CompanyLogo', logoValue) : undefined,
+    fields,
+    address: addressOf(byName(els, 'AddressInformation', 'ContactInformation'), ctx.locale),
+    markings,
+  };
 }
 
 const PROTECTION: SemanticMatcher = { semantic: ['BAG975', 'AAP537'], idShort: ['DegreeOfProtection', 'ProtectionClass'] };
+const TECH_META = ['GeneralInformation', 'FurtherInformation', 'ProductClassifications', 'SpecificDescriptions'];
 
-function buildTechnical(sm: Submodel, locale: string) {
-  const skipGroups = (el: SubmodelElement) =>
-    matches(el, { idShort: ['GeneralInformation', 'FurtherInformation', 'ProductClassifications'] }) || el.modelType === 'MultiLanguageProperty' && /TextStatement/i.test(el.idShort ?? '');
+function buildTechnical(sm: Submodel, ctx: BuildContext): { model: NonNullable<StandardModel['technical']>; protection?: string } {
+  const els = sm.submodelElements ?? [];
   const seen = new Set<string>();
-  const items: Field[] = [];
   let protection: string | undefined;
-  for (const { el, value } of leafValues(sm.submodelElements, locale, skipGroups)) {
-    const label = labelOf(el, locale);
-    if (seen.has(label.toLowerCase())) continue;
+  const groups: { title: string; items: Field[] }[] = [];
+  const items: Field[] = [];
+
+  // Eigenschaftsbereiche (2.0: Liste TechnicalPropertyAreas, 1.2: Kollektion TechnicalProperties)
+  const areas = els.filter((e) => isContainer(e) && !TECH_META.some((n) => new RegExp(`^${n}`, 'i').test(e.idShort ?? '')));
+  const add = (group: { title: string; items: Field[] }, el: SubmodelElement, value: string) => {
+    const label = labelOf(el, ctx.locale);
+    if (seen.has(label.toLowerCase())) return;
     seen.add(label.toLowerCase());
     if (!protection && (matches(el, PROTECTION) || /degree.?of.?protection|schutzart/i.test(label))) protection = value;
-    items.push({ key: el.idShort ?? label, label, value: withUnit(el, value, locale) });
+    const f = { key: el.idShort ?? label, label, value };
+    group.items.push(f);
+    items.push(f);
+  };
+  const walkGroup = (title: string, list: SubmodelElement[]) => {
+    const g = { title, items: [] as Field[] };
+    groups.push(g);
+    for (const el of list) {
+      if (el.modelType === 'MultiLanguageProperty' && /TextStatement/i.test(el.idShort ?? '')) continue;
+      if (isContainer(el)) {
+        const inner = el.modelType === 'SubmodelElementList' ? childrenOf(el).every(isContainer) : false;
+        if (inner) childrenOf(el).forEach((c, i) => walkGroup(c.idShort ? labelOf(c, ctx.locale) : `${labelOf(el, ctx.locale)} ${i + 1}`, childrenOf(c)));
+        else walkGroup(labelOf(el, ctx.locale), childrenOf(el));
+      } else if (el.modelType !== 'File' && el.modelType !== 'Blob') {
+        const v = readableValue(el, ctx.locale);
+        if (v !== undefined) add(g, el, v);
+      }
+    }
+  };
+  for (const area of areas) {
+    if (area.modelType === 'SubmodelElementList') childrenOf(area).forEach((c, i) => walkGroup(childrenOf(area).length > 1 ? `${labelOf(area, ctx.locale)} ${i + 1}` : labelOf(area, ctx.locale), childrenOf(c)));
+    else walkGroup(labelOf(area, ctx.locale), childrenOf(area));
   }
-  return { items, protection };
+
+  const classifications: NonNullable<StandardModel['technical']>['classifications'] = [];
+  for (const { el } of entries(els, ['ProductClassifications'], ['ProductClassificationItem'])) {
+    const kids = childrenOf(el);
+    const system = text(kids, ctx.locale, 'ProductClassificationSystem', 'ClassificationSystem');
+    const version = text(kids, ctx.locale, 'ClassificationSystemVersion');
+    const classId = text(kids, ctx.locale, 'ProductClassId');
+    if (system && classId) classifications.push({ system: version ? `${system} ${version}` : system, classId, name: text(kids, ctx.locale, 'ProductClassName') });
+  }
+  // fehlt die Klassifikationsliste, stehen die Einträge in 1.2 direkt unter ProductClassifications
+  const pc = byName(els, 'ProductClassifications');
+  if (!classifications.length && pc?.modelType === 'SubmodelElementCollection') {
+    for (const item of childrenOf(pc)) {
+      const kids = childrenOf(item);
+      const system = text(kids, ctx.locale, 'ProductClassificationSystem');
+      const classId = text(kids, ctx.locale, 'ProductClassId');
+      if (system && classId) classifications.push({ system, classId });
+    }
+  }
+
+  const general = byName(els, 'GeneralInformation');
+  const images: string[] = [];
+  const collectImages = (list: SubmodelElement[], path: string, parent: SubmodelElement | null) => {
+    list.forEach((el, i) => {
+      const p = childPath(path, parent, el, i);
+      if (el.modelType === 'File' && /^(ProductImage|ImageFile)/i.test(el.idShort ?? '') && typeof el.value === 'string' && el.value) images.push(fileUrl(ctx.baseUrl, sm.id, p, el.value));
+      else if (isContainer(el)) collectImages(childrenOf(el), p, el);
+    });
+  };
+  if (general) collectImages(childrenOf(general), general.idShort ?? '', general);
+
+  return {
+    model: {
+      submodelId: sm.id,
+      tree: buildDataTree(sm, ctx),
+      items: items.slice(0, 6),
+      total: items.length,
+      classifications,
+      groups: groups.filter((g) => g.items.length),
+      images,
+    },
+    protection,
+  };
 }
 
 function documentKind(contentType: string | undefined, value: string): string {
@@ -185,70 +374,105 @@ function documentKind(contentType: string | undefined, value: string): string {
   return ext ? ext.toUpperCase() : 'DATEI';
 }
 
+/** Datei in einer Liste (2.0), als File direkt oder in einer Kollektion (1.2 DigitalFile__00__). */
+function fileIn(vEls: SubmodelElement[], versionPath: string, ...names: string[]): { el: SubmodelElement; path: string } | undefined {
+  const holder = byName(vEls, ...names);
+  if (!holder) return undefined;
+  const base = `${versionPath}.${holder.idShort}`;
+  if (holder.modelType === 'File') return { el: holder, path: base };
+  const kids = childrenOf(holder);
+  const idx = kids.findIndex((k) => k.modelType === 'File');
+  if (idx < 0) return undefined;
+  return { el: kids[idx]!, path: childPath(base, holder, kids[idx]!, idx) };
+}
+
 function buildDocuments(sm: Submodel, ctx: BuildContext): DocumentItem[] {
   // Vorlage 2.0: Liste „Documents“; Vorlage 1.2: Kollektionen „Document01“ … auf oberster Ebene
-  const docsList = findChild(sm.submodelElements, { idShort: ['Documents'] });
-  const docs = docsList
-    ? childrenOf(docsList).map((el, i) => ({ el, path: childPath(docsList.idShort ?? '', docsList, el, i) }))
-    : (sm.submodelElements ?? []).filter((e) => isContainer(e) && /^Document/i.test(e.idShort ?? '')).map((el) => ({ el, path: el.idShort ?? '' }));
-  return docs.map(({ el: doc, path: docPath }) => {
-    const versionsList = findChild(childrenOf(doc), { idShort: ['DocumentVersions', 'DocumentVersion'] });
-    const versions = versionsList?.modelType === 'SubmodelElementList' ? childrenOf(versionsList) : versionsList ? [versionsList] : [];
-    const version = versions[0];
-    const versionPath = versionsList?.modelType === 'SubmodelElementList' ? `${docPath}.${versionsList.idShort}[0]` : `${docPath}.${versionsList?.idShort ?? ''}`;
+  return entries(sm.submodelElements, ['Documents'], ['Document']).map(({ el: doc, path: docPath }) => {
+    const dEls = childrenOf(doc);
+    const versionsList = byName(dEls, 'DocumentVersions', 'DocumentVersion');
+    const isList = versionsList?.modelType === 'SubmodelElementList';
+    const version = isList ? childrenOf(versionsList!)[0] : versionsList;
+    const versionPath = isList ? `${docPath}.${versionsList!.idShort}[0]` : `${docPath}.${versionsList?.idShort ?? ''}`;
     const vEls = version ? childrenOf(version) : [];
-    const title = displayValue(findChild(vEls, { idShort: ['Title'] }), ctx.locale) ?? displayValue(findChild(vEls, { idShort: ['Summary'] }), ctx.locale);
-    const langList = findChild(vEls, { idShort: ['Language', 'Languages'] });
-    const languages = (langList ? childrenOf(langList).map((l) => displayValue(l, ctx.locale)) : [displayValue(findChild(vEls, { idShort: ['Language'] }), ctx.locale)])
+
+    // 2.0: Liste „Languages“ (manche Instanzen nennen sie „Language“), 1.2: Properties Language01 …
+    const langList = [byName(vEls, 'Languages'), byName(vEls, 'Language')].find((e) => e && isContainer(e));
+    const languages = (langList ? childrenOf(langList).map((l) => displayValue(l, ctx.locale)) : allByName(vEls, 'Language').map((l) => displayValue(l, ctx.locale)))
       .filter((v): v is string => !!v)
       .map((v) => v.toUpperCase())
       .join(' · ');
-    const filesList = findChild(vEls, { idShort: ['DigitalFiles', 'DigitalFile'] });
-    let fileEl: SubmodelElement | undefined;
-    let filePath = '';
-    if (filesList?.modelType === 'SubmodelElementList') {
-      fileEl = childrenOf(filesList)[0];
-      filePath = `${versionPath}.${filesList.idShort}[0]`;
-    } else if (filesList?.modelType === 'File') {
-      fileEl = filesList;
-      filePath = `${versionPath}.${filesList.idShort}`;
-    }
-    const value = typeof fileEl?.value === 'string' ? fileEl.value : '';
-    return {
-      title,
+
+    const file = fileIn(vEls, versionPath, 'DigitalFiles', 'DigitalFile');
+    const value = typeof file?.el.value === 'string' ? file.el.value : '';
+    const preview = fileIn(vEls, versionPath, 'PreviewFile');
+    const previewValue = typeof preview?.el.value === 'string' ? preview.el.value : '';
+
+    // VDI 2770 zuerst, sonst die erste Klassifikation
+    const classes = entries(dEls, ['DocumentClassifications'], ['DocumentClassification']).map(({ el }) => childrenOf(el));
+    const cls = classes.find((c) => /VDI\s?2770/i.test(text(c, ctx.locale, 'ClassificationSystem') ?? '')) ?? classes[0];
+    const date = text(vEls, ctx.locale, 'StatusSetDate', 'SetDate');
+
+    const item: DocumentItem = {
+      title: text(vEls, ctx.locale, 'Title') ?? text(vEls, ctx.locale, 'Summary', 'Description'),
+      subtitle: text(vEls, ctx.locale, 'Subtitle', 'SubTitle'),
       languages,
-      kind: documentKind(fileEl?.contentType, value),
-      href: value ? fileUrl(ctx.baseUrl, sm.id, filePath, value) : null,
+      kind: documentKind(file?.el.contentType, value),
+      href: value ? fileUrl(ctx.baseUrl, sm.id, file!.path, value) : null,
+      version: text(vEls, ctx.locale, 'Version', 'DocumentVersionId'),
+      date: date ? formatDate(date, ctx.locale) : undefined,
+      classId: cls ? text(cls, ctx.locale, 'ClassId') : undefined,
+      className: cls ? text(cls, ctx.locale, 'ClassName') : undefined,
     };
+    if (previewValue) item.preview = fileUrl(ctx.baseUrl, sm.id, preview!.path, previewValue);
+    return item;
   });
 }
 
-function buildCarbon(sm: Submodel, locale: string) {
-  const parts: NonNullable<StandardModel['carbon']>['parts'] = [];
+function buildCarbon(sm: Submodel, ctx: BuildContext): NonNullable<StandardModel['carbon']> | undefined {
+  const parts: CarbonPart[] = [];
+  const methods = new Set<string>();
+  let reference: string | undefined;
+  let published: string | undefined;
+  let expires: string | undefined;
+  const listValues = (el: SubmodelElement | undefined) =>
+    !el ? [] : isContainer(el) ? childrenOf(el).map((p) => displayValue(p, ctx.locale)).filter((v): v is string => !!v) : [displayValue(el, ctx.locale)].filter((v): v is string => !!v);
   const walk = (els: SubmodelElement[]) => {
     for (const el of els) {
       if (!isContainer(el)) continue;
       const kids = childrenOf(el);
       const pcf = findChild(kids, { idShort: ['PCFCO2eq'], semantic: ['ABG855'] });
       const tcf = findChild(kids, { idShort: ['TCFCO2eq'], semantic: ['ABG860'] });
-      const phaseEl = findChild(kids, { idShort: ['PCFLifeCyclePhase', 'PCFLifeCyclePhases', 'PCFLiveCyclePhase'] });
-      const phase = phaseEl ? (displayValue(phaseEl, locale) ?? childrenOf(phaseEl).map((p) => displayValue(p, locale)).filter(Boolean).join(', ')) : undefined;
-      const num = (e: SubmodelElement | undefined) => Number(displayValue(e, locale));
-      if (pcf && !Number.isNaN(num(pcf))) parts.push({ kind: 'pcf', phase: phase || undefined, value: num(pcf), label: '' });
-      else if (tcf && !Number.isNaN(num(tcf))) parts.push({ kind: 'tcf', value: num(tcf), label: '' });
-      else walk(kids);
+      const num = (e: SubmodelElement | undefined) => Number(displayValue(e, ctx.locale));
+      const hit = pcf && !Number.isNaN(num(pcf)) ? { kind: 'pcf' as const, el: pcf } : tcf && !Number.isNaN(num(tcf)) ? { kind: 'tcf' as const, el: tcf } : undefined;
+      if (!hit) {
+        walk(kids);
+        continue;
+      }
+      const phases = listValues(findChild(kids, { idShort: ['LifeCyclePhases', 'PCFLifeCyclePhase', 'PCFLifeCyclePhases', 'PCFLiveCyclePhase'] }));
+      parts.push({ kind: hit.kind, phases, value: num(hit.el), label: '' });
+      for (const m of listValues(findChild(kids, { idShort: ['PcfCalculationMethods', 'PCFCalculationMethod', 'TCFCalculationMethod'] }))) methods.add(m);
+      if (!reference) {
+        const qty = displayValue(findChild(kids, { idShort: ['QuantityOfMeasureForCalculation', 'PCFQuantityOfMeasureForCalculation', 'TCFQuantityOfMeasureForCalculation'] }), ctx.locale);
+        const unit = displayValue(findChild(kids, { idShort: ['ReferenceImpactUnitForCalculation', 'PCFReferenceValueForCalculation', 'TCFReferenceValueForCalculation'] }), ctx.locale);
+        if (unit) reference = qty ? `${formatNumber(qty, ctx.locale)} ${unit}` : unit;
+      }
+      const pub = displayValue(findChild(kids, { idShort: ['PublicationDate'] }), ctx.locale);
+      const exp = displayValue(findChild(kids, { idShort: ['ExpirationDate'] }), ctx.locale);
+      if (pub && !published) published = formatDate(pub, ctx.locale);
+      if (exp && !expires) expires = formatDate(exp, ctx.locale);
     }
   };
   walk(sm.submodelElements ?? []);
   if (!parts.length) return undefined;
   const total = parts.reduce((s, p) => s + p.value, 0);
-  for (const p of parts) p.label = formatNumber(String(p.value), locale);
-  return { total: formatNumber(String(total), locale), parts };
+  for (const p of parts) p.label = formatNumber(String(p.value), ctx.locale);
+  return { submodelId: sm.id, tree: buildDataTree(sm, ctx), total: formatNumber(String(total), ctx.locale), parts, methods: [...methods], reference, published, expires };
 }
 
-function buildContact(sm: Submodel, locale: string) {
+function buildContact(sm: Submodel, ctx: BuildContext) {
   const els = sm.submodelElements;
-  const v = (m: SemanticMatcher) => displayValue(findDeep(els, m), locale);
+  const v = (m: SemanticMatcher) => displayValue(findDeep(els, m), ctx.locale);
   const street = v({ idShort: ['Street'] });
   const zip = v({ idShort: ['Zipcode'] });
   const city = v({ idShort: ['CityTown'] });
@@ -259,21 +483,21 @@ function buildContact(sm: Submodel, locale: string) {
     email: v({ idShort: ['EmailAddress'] }),
     address: [street, [zip, city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || undefined,
   };
-  return Object.values(contact).some(Boolean) ? contact : undefined;
+  return Object.values(contact).some(Boolean) ? { submodelId: sm.id, tree: buildDataTree(sm, ctx), ...contact } : undefined;
 }
 
-function buildStructure(sm: Submodel, locale: string) {
+function buildStructure(sm: Submodel, ctx: BuildContext) {
   const entry = findChild(sm.submodelElements, { idShort: ['EntryNode'] }) ?? (sm.submodelElements ?? []).find((e) => e.modelType === 'Entity');
   if (!entry) return undefined;
-  const name = (e: SubmodelElement) => pickLang(e.displayName, locale) ?? e.idShort ?? '';
+  const name = (e: SubmodelElement) => pickLang(e.displayName, ctx.locale) ?? e.idShort ?? '';
   const children = childrenOf(entry).filter((e) => e.modelType === 'Entity').map(name);
-  return { root: name(entry), children };
+  return { submodelId: sm.id, tree: buildDataTree(sm, ctx), root: name(entry), children };
 }
 
 function buildLifecycle(nameplate: Submodel | undefined, pcn: Submodel | undefined, ctx: BuildContext): LifecycleEvent[] {
   const today = ctx.today ?? new Date().toISOString().slice(0, 10);
   const events: Omit<LifecycleEvent, 'dateLabel' | 'done'>[] = [];
-  const produced = first(nameplate?.submodelElements, ['DateOfManufacture'], ctx.locale);
+  const produced = first(nameplate?.submodelElements, NP.date, ctx.locale);
   if (produced) events.push({ kind: 'produced', date: produced });
   const records = findChild(pcn?.submodelElements, { idShort: ['Records'] });
   for (const rec of records ? childrenOf(records) : []) {
@@ -297,27 +521,29 @@ function buildLifecycle(nameplate: Submodel | undefined, pcn: Submodel | undefin
     .map((e) => ({ ...e, dateLabel: formatDate(e.date, ctx.locale), done: e.date.slice(0, 10) <= today }));
 }
 
-function buildOther(sm: Submodel, locale: string) {
-  const items = leafValues(sm.submodelElements, locale)
-    .slice(0, 6)
-    .map(({ el, value }) => ({ key: el.idShort ?? '', label: labelOf(el, locale) || el.modelType, value: withUnit(el, value, locale) }));
-  return { submodelId: sm.id, idShort: sm.idShort ?? '', title: pickLang(sm.displayName, locale) ?? labelOfSubmodel(sm), items };
-}
-
 function labelOfSubmodel(sm: Submodel): string {
   return (sm.idShort ?? '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
 }
 
 export function buildStandardModel(shell: AssetAdministrationShell, submodels: Submodel[], ctx: BuildContext): StandardModel {
-  const known: Partial<Record<KnownSubmodel, Submodel>> = {};
-  for (const key of Object.keys(SM) as KnownSubmodel[]) known[key] = findSubmodel(submodels, SM[key]);
-  const np = known.nameplate?.submodelElements;
+  const tiles = ctx.tiles ?? defaultTiles();
+  const header = ctx.header ?? defaultHeader();
+  const kinds: TileKind[] = ['nameplate', 'handover', 'technical', 'carbon'];
+  const tile: Partial<Record<TileKind, Submodel>> = {};
+  for (const k of kinds) tile[k] = submodels.find((s) => isTileSubmodel(s, tiles[k]));
+  const contactSm = findSubmodel(submodels, SM.contact);
+  const hierarchySm = findSubmodel(submodels, SM.hierarchy);
+  const pcnSm = findSubmodel(submodels, SM.pcn);
+  // Kopfwerte nimmt die eingebaute Regel aus dem Typenschild, auch wenn dessen Kachel abgeschaltet ist
+  const npSource = tile.nameplate ?? submodels.find((s) => isTileSubmodel(s, defaultTiles().nameplate)) ?? findSubmodel(submodels, { idShort: ['Nameplate'] });
+  const np = npSource?.submodelElements;
+  const L = ctx.locale;
 
-  const manufacturer = first(np, ['ManufacturerName'], ctx.locale);
-  const family = first(np, ['ManufacturerProductFamily', 'ManufacturerProductRoot'], ctx.locale);
-  const designation = first(np, ['ManufacturerProductDesignation', 'ManufacturerProductType'], ctx.locale) ?? shell.idShort ?? ctx.itemId;
-  const serial = first(np, ['SerialNumber'], ctx.locale) ?? ctx.itemId;
-  const uri = first(np, ['URIOfTheProduct'], ctx.locale);
+  const manufacturer = resolveSlot(header.line1, submodels, L, () => first(np, NP.manufacturer, L));
+  const family = resolveSlot(header.line2, submodels, L, () => first(np, NP.family, L));
+  const designation = resolveSlot(header.title, submodels, L, () => first(np, NP.designation, L)) ?? shell.idShort ?? ctx.itemId;
+  const serial = resolveSlot(header.serial, submodels, L, () => first(np, NP.serial, L) ?? ctx.itemId);
+  const uri = first(np, NP.uri, L);
   const productLink = uri && isAbsoluteUrl(uri) && !/\s/.test(uri) ? uri : shell.assetInformation.globalAssetId;
 
   const model: StandardModel = {
@@ -335,48 +561,53 @@ export function buildStandardModel(shell: AssetAdministrationShell, submodels: S
     others: [],
   };
 
-  if (known.nameplate) {
-    const fields = buildNameplate(known.nameplate, ctx.locale);
-    if (fields.length) model.nameplate = { submodelId: known.nameplate.id, fields };
-  }
+  if (tile.nameplate) model.nameplate = buildNameplate(tile.nameplate, ctx);
   let protection: string | undefined;
-  if (known.technical) {
-    const t = buildTechnical(known.technical, ctx.locale);
+  if (tile.technical) {
+    const t = buildTechnical(tile.technical, ctx);
     protection = t.protection;
-    if (t.items.length) model.technical = { submodelId: known.technical.id, items: t.items.slice(0, 4), total: t.items.length };
+    model.technical = t.model;
   }
-  if (known.handover) {
-    const docs = buildDocuments(known.handover, ctx);
-    // alle Dokumente; die Kachel zeigt die ersten vier und klappt den Rest auf, wenn es keine Experten-Ansicht gibt
-    if (docs.length) model.documents = { submodelId: known.handover.id, items: docs, total: docs.length };
+  if (tile.handover) {
+    const docs = buildDocuments(tile.handover, ctx);
+    model.documents = { submodelId: tile.handover.id, tree: buildDataTree(tile.handover, ctx), items: docs, total: docs.length };
   }
-  if (known.carbon) {
-    const c = buildCarbon(known.carbon, ctx.locale);
-    if (c) model.carbon = { submodelId: known.carbon.id, ...c };
+  if (tile.carbon) {
+    const c = buildCarbon(tile.carbon, ctx);
+    if (c) model.carbon = c;
   }
-  const events = buildLifecycle(known.nameplate, known.pcn, ctx);
-  if (events.length) model.lifecycle = { events };
-  if (known.contact) {
-    const c = buildContact(known.contact, ctx.locale);
-    if (c) model.contact = { submodelId: known.contact.id, ...c };
+  const events = buildLifecycle(npSource, pcnSm, ctx);
+  // Ohne datierte Einträge zeigt die Lebenszyklus-Kachel nichts; die PCN erscheint dann als eigener Baum
+  if (events.length) model.lifecycle = { events, tree: pcnSm ? buildDataTree(pcnSm, ctx) : undefined };
+  if (contactSm) {
+    const c = buildContact(contactSm, ctx);
+    if (c) model.contact = c;
   }
-  if (known.hierarchy) {
-    const s = buildStructure(known.hierarchy, ctx.locale);
-    if (s) model.structure = { submodelId: known.hierarchy.id, ...s };
+  if (hierarchySm) {
+    const s = buildStructure(hierarchySm, ctx);
+    if (s) model.structure = s;
   }
 
-  const used = new Set(Object.values(known).map((s) => s?.id));
+  // Alles, was keine Kachel zeigt, erscheint vollständig als eigener Baum
+  const used = new Set<string>();
+  if (model.nameplate) used.add(model.nameplate.submodelId);
+  if (model.technical) used.add(model.technical.submodelId);
+  if (model.documents) used.add(model.documents.submodelId);
+  if (model.carbon) used.add(model.carbon.submodelId);
+  if (model.contact) used.add(model.contact.submodelId);
+  if (model.structure) used.add(model.structure.submodelId);
+  if (pcnSm && model.lifecycle?.tree) used.add(pcnSm.id);
   for (const sm of submodels) {
     if (used.has(sm.id)) continue;
-    const o = buildOther(sm, ctx.locale);
-    if (o.items.length) model.others.push(o);
+    model.others.push({ submodelId: sm.id, idShort: sm.idShort ?? '', title: pickLang(sm.displayName, L) ?? labelOfSubmodel(sm), tree: buildDataTree(sm, ctx) });
   }
 
-  if (protection) model.kpis.push({ key: 'protection', value: protection });
-  if (model.documents) model.kpis.push({ key: 'documents', value: String(model.documents.total) });
-  if (model.carbon) model.kpis.push({ key: 'co2', value: model.carbon.total });
-  const year = first(np, ['YearOfConstruction'], ctx.locale) ?? first(np, ['DateOfManufacture'], ctx.locale)?.slice(0, 4);
-  if (year) model.kpis.push({ key: 'year', value: year });
-
+  const year = first(np, NP.year, L) ?? first(np, NP.date, L)?.slice(0, 4);
+  model.kpis = resolveKpis(
+    header.kpis,
+    { protection, documents: model.documents?.total ? String(model.documents.total) : undefined, co2: model.carbon?.total, year },
+    submodels,
+    L,
+  );
   return model;
 }

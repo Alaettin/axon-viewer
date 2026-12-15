@@ -24,15 +24,11 @@ function logout() {
 }
 
 const viewerNav = [
-  { label: 'backoffice.nav.tenants', soon: true },
   { label: 'backoffice.nav.branding', to: { name: ROUTES.branding } },
+  { label: 'backoffice.nav.content', to: { name: ROUTES.content } },
+  { label: 'backoffice.nav.footer', to: { name: ROUTES.footer } },
   { label: 'backoffice.nav.views', to: { name: ROUTES.views } },
   { label: 'backoffice.nav.server', to: { name: ROUTES.server } },
-  { label: 'backoffice.nav.domains', soon: true },
-];
-const adminNav = [
-  { label: 'backoffice.nav.users', soon: true },
-  { label: 'backoffice.nav.versions', soon: true },
 ];
 </script>
 
@@ -52,12 +48,7 @@ const adminNav = [
     <div class="bo__body">
       <nav :aria-label="t('backoffice.title')" class="bo__nav">
         <span class="bo__section">{{ t('backoffice.viewer') }}</span>
-        <template v-for="n in viewerNav" :key="n.label">
-          <router-link v-if="n.to" :to="n.to" class="nav" active-class="is-active">{{ t(n.label) }}</router-link>
-          <span v-else class="nav is-soon" aria-disabled="true">{{ t(n.label) }}<span class="nav__soon">{{ t('backoffice.soon') }}</span></span>
-        </template>
-        <span class="bo__section is-later">{{ t('backoffice.admin') }}</span>
-        <span v-for="n in adminNav" :key="n.label" class="nav is-soon" aria-disabled="true">{{ t(n.label) }}<span class="nav__soon">{{ t('backoffice.soon') }}</span></span>
+        <router-link v-for="n in viewerNav" :key="n.label" :to="n.to" class="nav" active-class="is-active">{{ t(n.label) }}</router-link>
       </nav>
 
       <main class="bo__main">
@@ -162,9 +153,6 @@ const adminNav = [
   text-transform: uppercase;
   color: #5c5f6b;
 }
-.bo__section.is-later {
-  padding-top: 20px;
-}
 .nav {
   display: flex;
   align-items: center;
@@ -184,19 +172,6 @@ a.nav:hover {
   background: #e5f6f2;
   color: #1b1d26;
   font-weight: 700;
-}
-.nav.is-soon {
-  color: #82848f;
-  cursor: default;
-}
-.nav__soon {
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #82848f;
-  border: 1px dashed #cbccd2;
-  border-radius: 999px;
-  padding: 1px 8px;
 }
 .nav:focus-visible {
   outline: 2px solid #1c5db3;

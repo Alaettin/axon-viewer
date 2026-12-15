@@ -12,6 +12,8 @@ export const ROUTES = {
   server: 'bo-server',
   branding: 'bo-branding',
   views: 'bo-views',
+  content: 'bo-content',
+  footer: 'bo-footer',
 } as const;
 
 async function viewsEnabled() {
@@ -38,6 +40,8 @@ export function createAppRouter(auth: AuthStore) {
           { path: 'aas-server', name: ROUTES.server, component: () => import('../pages/backoffice/ServerPage.vue') },
           { path: 'branding', name: ROUTES.branding, component: () => import('../pages/backoffice/BrandingPage.vue') },
           { path: 'ansichten', name: ROUTES.views, component: () => import('../pages/backoffice/ViewsPage.vue') },
+          { path: 'inhalte', name: ROUTES.content, component: () => import('../pages/backoffice/ContentPage.vue') },
+          { path: 'fusszeile', name: ROUTES.footer, component: () => import('../pages/backoffice/FooterPage.vue') },
         ],
       },
       { path: '/backoffice/login', name: ROUTES.login, component: () => import('../pages/backoffice/LoginPage.vue') },

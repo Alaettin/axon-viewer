@@ -1,14 +1,9 @@
 <script setup lang="ts">
-import type { RouteLocationRaw } from 'vue-router';
-
 defineProps<{
   icon: string;
   tone: 'blue' | 'green' | 'violet';
   title: string;
   sub?: string;
-  /** Link rechts im Kopf (nur Produktdaten auf dem Desktop) */
-  linkTo?: RouteLocationRaw | null;
-  linkText?: string;
 }>();
 </script>
 
@@ -19,7 +14,7 @@ defineProps<{
       <h3 class="th__title">{{ title }}</h3>
       <span v-if="sub" class="th__sub">{{ sub }}</span>
     </div>
-    <router-link v-if="linkTo && linkText" :to="linkTo" class="more-link th__link">{{ linkText }}</router-link>
+    <slot name="end" />
   </div>
 </template>
 
@@ -42,7 +37,7 @@ defineProps<{
   line-height: 1.2;
 }
 .th__sub {
-  font-size: 14px;
+  font-size: calc(var(--av-base-size) - 2px);
   color: #43454f;
 }
 @media (max-width: 759px) {
@@ -54,9 +49,6 @@ defineProps<{
   }
   .th__sub {
     font-size: 13px;
-  }
-  .th__link {
-    display: none;
   }
 }
 </style>

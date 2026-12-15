@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import TileHead from './TileHead.vue';
+import AllData from './AllData.vue';
+import type { DataNode } from '../../domain/dataTree';
 import icon from '../../assets/ds/icons/collaboration.svg';
 
-defineProps<{ root: string; children: string[]; allTo: RouteLocationRaw | null }>();
+defineProps<{ root: string; children: string[]; tree: DataNode[] }>();
 const { t } = useI18n();
 </script>
 
@@ -24,8 +25,7 @@ const { t } = useI18n();
         </div>
       </template>
     </div>
-    <router-link v-if="allTo" :to="allTo" class="st__hint">{{ t('standard.structure.hint') }}</router-link>
-    <span v-else class="st__hint">{{ t('standard.structure.sub') }}</span>
+    <AllData :nodes="tree" />
   </article>
 </template>
 
@@ -76,14 +76,6 @@ const { t } = useI18n();
   font-weight: 600;
   padding: 10px 4px;
   overflow-wrap: anywhere;
-}
-.st__hint {
-  font-size: 14px;
-  color: #43454f;
-  text-decoration: none;
-}
-a.st__hint:hover {
-  color: var(--av-link);
 }
 @media (max-width: 759px) {
   .st {
