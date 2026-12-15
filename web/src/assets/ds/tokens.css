@@ -1,0 +1,216 @@
+/* Neoception Design System — generated from tokens.json */
+:root, [data-theme="light"] {
+  --pf-green: #00a587; /* Primary brand colour (Micro-Styleguide). Identity and the only action colour: primary buttons, links, eyebrows, active underlines, accent rules. */
+  --core-blue: #1c5db3; /* Primary brand colour. Technical depth: hero, result and contact panels, focus ring. White text on it reads at 6.4:1. */
+  --off-black: #1b1d26; /* Primary brand colour. Type, footer text, outline-button borders, dark grounds. */
+  --soft-gray: #efefef; /* Primary brand colour. The page ground — pages are not white; white is the card colour. */
+  --nova-violet: #8d3cc6; /* Secondary brand colour. Keyvisual strands and icon-tile tints only — never button or type colour. */
+  --blush-rose: #e2b7e4; /* Secondary brand colour. Keyvisual strands and icon accents — never button or type colour. */
+  --sunrise-orange: #f77039; /* Secondary brand colour. Keyvisual strands and warning states — never button or type colour. */
+  --green-50: #e5f6f2; /* PF Green ramp, tints and shades derived from the primary (oklch-even steps). Mint icon-tile ground. */
+  --green-100: #c2eae1; /* PF Green ramp, tints and shades derived from the primary (oklch-even steps). Text selection background. */
+  --green-200: #8cd8c8; /* PF Green ramp, tints and shades derived from the primary (oklch-even steps). */
+  --green-300: #4cc3ab; /* PF Green ramp, tints and shades derived from the primary (oklch-even steps). */
+  --green-400: #16b094; /* PF Green ramp, tints and shades derived from the primary (oklch-even steps). */
+  --green-500: #00a587; /* PF Green ramp, tints and shades derived from the primary (oklch-even steps). */
+  --green-600: #00846d; /* PF Green ramp, tints and shades derived from the primary (oklch-even steps). */
+  --green-700: #006353; /* PF Green ramp, tints and shades derived from the primary (oklch-even steps). */
+  --green-800: #00443a; /* PF Green ramp, tints and shades derived from the primary (oklch-even steps). */
+  --blue-50: #e8eff9; /* Core Blue ramp, tints and shades derived from the primary (oklch-even steps). Blue icon-tile ground. */
+  --blue-100: #c8daf1; /* Core Blue ramp, tints and shades derived from the primary (oklch-even steps). */
+  --blue-200: #93b5e2; /* Core Blue ramp, tints and shades derived from the primary (oklch-even steps). */
+  --blue-300: #5a8dd0; /* Core Blue ramp, tints and shades derived from the primary (oklch-even steps). */
+  --blue-400: #2e6dbf; /* Core Blue ramp, tints and shades derived from the primary (oklch-even steps). */
+  --blue-500: #1c5db3; /* Core Blue ramp, tints and shades derived from the primary (oklch-even steps). */
+  --blue-600: #164a8f; /* Core Blue ramp, tints and shades derived from the primary (oklch-even steps). */
+  --blue-700: #11376b; /* Core Blue ramp, tints and shades derived from the primary (oklch-even steps). */
+  --blue-800: #0b2549; /* Core Blue ramp, tints and shades derived from the primary (oklch-even steps). */
+  --violet-100: #eedff8; /* Nova Violet tints and shades for icon tiles and keyvisual accents. */
+  --violet-300: #c08be4; /* Nova Violet tints and shades for icon tiles and keyvisual accents. */
+  --violet-500: #8d3cc6; /* Nova Violet tints and shades for icon tiles and keyvisual accents. */
+  --violet-700: #5f2287; /* Nova Violet tints and shades for icon tiles and keyvisual accents. */
+  --rose-100: #f6e9f7; /* Blush Rose tints; rose-100 is the rose icon-tile ground. */
+  --rose-300: #e2b7e4; /* Blush Rose tints; rose-100 is the rose icon-tile ground. */
+  --rose-500: #c982cd; /* Blush Rose tints; rose-100 is the rose icon-tile ground. */
+  --orange-100: #fde4d8; /* Sunrise Orange tints and shades for icon tiles, tags and warning states. */
+  --orange-300: #faa57e; /* Sunrise Orange tints and shades for icon tiles, tags and warning states. */
+  --orange-500: #f77039; /* Sunrise Orange tints and shades for icon tiles, tags and warning states. */
+  --orange-700: #c24e1e; /* Sunrise Orange tints and shades for icon tiles, tags and warning states. */
+  --neutral-0: #ffffff; /* White. Cards, header, footer and the occasional full section. */
+  --neutral-25: #fafafa; /* Neutral ramp from Off-Black through Soft Gray to white. */
+  --neutral-50: #efefef; /* Neutral ramp from Off-Black through Soft Gray to white. Equals Soft Gray. */
+  --neutral-100: #e3e4e7; /* Neutral ramp from Off-Black through Soft Gray to white. */
+  --neutral-200: #cbccd2; /* Neutral ramp from Off-Black through Soft Gray to white. */
+  --neutral-300: #aaacb5; /* Neutral ramp from Off-Black through Soft Gray to white. */
+  --neutral-400: #82848f; /* Neutral ramp from Off-Black through Soft Gray to white. */
+  --neutral-500: #5e606c; /* Neutral ramp from Off-Black through Soft Gray to white. */
+  --neutral-600: #43454f; /* Neutral ramp from Off-Black through Soft Gray to white. */
+  --neutral-700: #2e303a; /* Neutral ramp from Off-Black through Soft Gray to white. */
+  --neutral-800: #1b1d26; /* Neutral ramp from Off-Black through Soft Gray to white. Equals Off-Black. */
+  --neutral-900: #101219; /* Neutral ramp from Off-Black through Soft Gray to white. */
+  --surface-page: var(--soft-gray); /* Default page ground (Soft Gray). */
+  --surface-white: var(--neutral-0); /* White ground for cards, header, footer and full white sections. */
+  --surface-muted: var(--soft-gray); /* Muted ground inside white sections (Soft Gray). */
+  --surface-card: var(--neutral-0); /* Card surface (white) on surface-page. */
+  --surface-inverse: var(--off-black); /* Off-Black ground. */
+  --surface-brand: var(--pf-green); /* PF Green ground for brand fills. */
+  --surface-deep: var(--core-blue); /* Core Blue ground: hero, results, contact. */
+  --text-strong: var(--off-black); /* Headings and emphasised text on surface-page, surface-card and surface-muted (14.6:1 on soft-gray). */
+  --text-body: var(--neutral-600); /* Body copy on surface-page, surface-card and surface-muted (8.3:1 on soft-gray, 9.5:1 on white). */
+  --text-muted: var(--neutral-400); /* Secondary text, captions and meta on surface-page and surface-card. Contrast as specified: 3.2:1 on soft-gray and 3.7:1 on white, below 4.5:1 for small text; kept exact from the source, use at 24px+ or for non-essential text. */
+  --text-inverse: var(--neutral-0); /* Text on surface-inverse and surface-deep (16.8:1 on off-black, 6.4:1 on core-blue). */
+  --text-brand: var(--pf-green); /* Eyebrows and brand-coloured text on surface-card and surface-page. Contrast as specified: 3.1:1 on white and 2.7:1 on soft-gray, below 4.5:1 for small text; kept exact from the source. */
+  --text-on-brand: var(--neutral-0); /* Text on surface-brand / action-primary (white on PF Green, 3.1:1 — meets 3:1 for bold button labels at 19px+ and large text only; kept exact from the source). */
+  --border-subtle: var(--neutral-100); /* 1px hairline inside light surfaces; dividers. */
+  --border-default: var(--neutral-200); /* Default control borders (inputs, selects). */
+  --border-strong: var(--neutral-800); /* Outline buttons (Off-Black). */
+  --border-brand: var(--pf-green); /* 2px accent rules: above a statistic, under an active tab or nav item, left of a quote. */
+  --action-primary: var(--pf-green); /* Primary button fill (PF Green) — one per view. */
+  --action-primary-hover: var(--green-600); /* Primary button hover: fill darkens one step. */
+  --action-primary-active: var(--green-700); /* Primary button pressed state. */
+  --action-secondary: var(--core-blue); /* Secondary button fill (Core Blue). */
+  --action-secondary-hover: var(--blue-600); /* Secondary button hover. */
+  --action-disabled: var(--neutral-200); /* Disabled control fill. */
+  --link-color: var(--pf-green); /* Inline links on light grounds (PF Green). Contrast as specified: 3.1:1 on white and 2.7:1 on soft-gray, below 4.5:1 for small text; kept exact from the source. */
+  --strand-rose: #e2b7e4; /* Keyvisual strand colour — the "fragmented data" side of the brand image. Artwork accents, not UI colour. */
+  --strand-violet: #8d3cc6; /* Keyvisual strand colour — the "fragmented data" side of the brand image. Artwork accents, not UI colour. */
+  --strand-orange: #f77039; /* Keyvisual strand colour — the "fragmented data" side of the brand image. Artwork accents, not UI colour. */
+  --strand-cyan: #00ffff; /* Keyvisual strand colour — the "fragmented data" side of the brand image. Artwork accents, not UI colour. */
+  --strand-blue: #1e68c9; /* Keyvisual strand colour — the "fragmented data" side of the brand image. Artwork accents, not UI colour. */
+  --strand-green: #00a587; /* Keyvisual strand colour — the "fragmented data" side of the brand image. Artwork accents, not UI colour. */
+  --link-hover: var(--green-700); /* Link hover colour; links also gain an underline at 3px offset. */
+  --focus-ring: var(--core-blue); /* Focus outline — always Core Blue, never green: 2px at 2px offset. */
+  --feedback-success: var(--pf-green); /* Success state (PF Green); always paired with a word or icon. */
+  --feedback-info: var(--core-blue); /* Info state (Core Blue). */
+  --feedback-warning: var(--sunrise-orange); /* Warning state (Sunrise Orange). */
+  --feedback-critical: #c93c3c; /* Error red — a website addition, not a brand colour. Form errors and error messages only; never decoration, buttons or charts. White on it reads at 5.0:1, and it reads at 5.0:1 on white; on Soft Gray (4.35:1) and on its tint (4.36:1) it falls just short of 4.5:1 for small text — kept exact as specified; use it for borders and icons there, or at 14px bold and above. */
+  --feedback-critical-tint: #fbecec; /* Error tint — background of error messages and invalid-field notices, with Off-Black text (14.7:1). Website addition, not a brand colour. */
+  --overlay-scrim: rgba(27,29,38,.62); /* Flat scrim behind overlays and dialogs. */
+  --shadow-none: none; /* No elevation. */
+  --shadow-xs: 0 1px 2px rgba(27,29,38,.06); /* Subtle lift for small controls. */
+  --shadow-sm: 0 2px 6px rgba(27,29,38,.07); /* Default card shadow, tinted with Off-Black. */
+  --shadow-md: 0 6px 20px rgba(27,29,38,.09); /* Hover lift and raised panels. */
+  --shadow-lg: 0 18px 48px rgba(27,29,38,.13); /* Overlays and dialogs. */
+  --shadow-brand: 0 12px 32px rgba(0,165,135,.22); /* PF Green glow under brand elements. */
+  --ring-focus: 0 0 0 3px rgba(28,93,179,.35); /* 3px Core Blue ring added to focused form controls. */
+}
+:root {
+  --space-0: 0px; /* No gap. */
+  --space-1: 4px; /* Spacing scale step (4px base). */
+  --space-2: 8px; /* Spacing scale step (4px base). */
+  --space-3: 12px; /* Spacing scale step (4px base). */
+  --space-4: 16px; /* Spacing scale step (4px base). */
+  --space-5: 20px; /* Spacing scale step (4px base). */
+  --space-6: 24px; /* Spacing scale step (4px base). */
+  --space-8: 32px; /* Spacing scale step (4px base). */
+  --space-10: 40px; /* Spacing scale step (4px base). */
+  --space-12: 48px; /* Spacing scale step (4px base). */
+  --space-16: 64px; /* Spacing scale step (4px base). */
+  --space-20: 80px; /* Spacing scale step (4px base). */
+  --space-24: 96px; /* Spacing scale step (4px base). */
+  --space-32: 128px; /* Spacing scale step (4px base). */
+  --gutter-inline: 24px; /* Horizontal page gutter. */
+  --section-y: 96px; /* Vertical space between sections (96px). */
+  --section-y-lg: 128px; /* Vertical space around major sections. */
+  --container-max: 1440px; /* Website content container (12 columns). At a 1920px viewport it leaves a 240px margin each side. */
+  --grid-margin: 240px; /* Side margin of the website grid at a 1920px viewport. */
+  --grid-gutter: 24px; /* Gutter between the 12 grid columns on desktop. */
+  --container-max-mobile: 356px; /* Mobile content container (12 columns). */
+  --grid-margin-mobile: 37px; /* Side margin of the mobile grid. */
+  --grid-gutter-mobile: 12px; /* Gutter between the 12 grid columns on mobile. */
+  --container-narrow: 760px; /* Narrow text container; centred section openers cap around here. */
+  --stack-tight: 12px; /* Tight vertical stack (label to control). */
+  --stack-default: 20px; /* Default paragraph spacing. */
+  --stack-loose: 32px; /* Loose vertical stack between groups. */
+  --radius-none: 0px; /* Cards, panels, media and inputs — the CI is angular. */
+  --radius-xs: 2px; /* Badges. */
+  --radius-sm: 4px; /* Icon tiles. */
+  --radius-md: 6px; /* Small rounded details. */
+  --radius-lg: 10px; /* Larger rounded details. */
+  --radius-pill: 999px; /* Controls: buttons, Tag, Switch, CircleButton. */
+  --text-2xs: 12px; /* Eyebrows (12px). */
+  --text-xs: 13px; /* Footer column headings (13px). */
+  --text-sm: 14px; /* Captions. */
+  --text-base: 16px; /* UI text. */
+  --text-md: 18px; /* Body copy (18px). */
+  --text-lg: 20px; /* Large lead text. */
+  --text-xl: 24px; /* H3. */
+  --text-2xl: 30px; /* Small section headings. */
+  --text-3xl: 36px; /* H2 / section headings. */
+  --text-4xl: 48px; /* H1. */
+  --text-5xl: 60px; /* Display (default). */
+  --text-6xl: 72px; /* Display (largest). */
+  --weight-light: 300; /* Raleway weight. */
+  --weight-regular: 400; /* Raleway weight. */
+  --weight-medium: 500; /* Raleway weight. */
+  --weight-semibold: 600; /* Eyebrows. */
+  --weight-bold: 700; /* Display and headings. */
+  --weight-extrabold: 800; /* Statistics. */
+  --leading-tight: 1.08; /* Display headlines (1.08). */
+  --leading-snug: 1.2; /* Headings. */
+  --leading-normal: 1.5; /* UI text. */
+  --leading-relaxed: 1.65; /* Body copy (1.65). */
+  --tracking-display: -0.02em; /* Display and headings (−0.02em). */
+  --tracking-normal: 0; /* Body text. */
+  --tracking-wide: 0.04em; /* Wide labels. */
+  --tracking-eyebrow: 0.14em; /* Eyebrows, uppercase (0.14em). */
+  --font-core: "Raleway", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Raleway", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-type-display: 700 60px/1.08 var(--font-display); /* Hero headlines, 60–72px at 700. */
+  --text-type-h1: 700 48px/1.2 var(--font-core); /* Page headings. */
+  --text-type-h2: 700 36px/1.2 var(--font-core); /* Section headings (36–48px). */
+  --text-type-h3: 700 24px/1.2 var(--font-core); /* Card and sub-section headings. */
+  --text-type-body: 400 18px/1.65 var(--font-core); /* Body copy; text columns cap around 68ch. */
+  --text-type-caption: 400 14px/1.5 var(--font-core); /* Captions and hints. */
+  --text-type-eyebrow: 600 12px/1.5 var(--font-core); /* Eyebrows: uppercase, PF Green, above every section heading. */
+}
+.type-display {
+  font-family: var(--font-display);
+  font-size: 60px;
+  line-height: 1.08;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.type-h1 {
+  font-family: var(--font-core);
+  font-size: 48px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.type-h2 {
+  font-family: var(--font-core);
+  font-size: 36px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.type-h3 {
+  font-family: var(--font-core);
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.type-body {
+  font-family: var(--font-core);
+  font-size: 18px;
+  line-height: 1.65;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.type-caption {
+  font-family: var(--font-core);
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.type-eyebrow {
+  font-family: var(--font-core);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}

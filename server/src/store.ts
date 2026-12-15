@@ -1,0 +1,67 @@
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { defaultConfig, viewerConfigSchema, type ConfigDocument, type ViewerConfig } from '@axon-viewer/shared';
+
+const FILE = 'config.json';
+
+export function uploadsOf(cfg: ViewerConfig): string[] {
+  return [cfg.branding.logo, cfg.branding.logoDark, cfg.branding.favicon].filter((f): f is string => !!f);
+}
+
+/**
+ * Hält die Konfiguration als eine JSON-Datei im Datenordner. Geschrieben wird erst in eine
+ * Nachbardatei und dann umbenannt, damit ein Abbruch nie eine halbe Datei hinterlässt.
+ */
+export class ConfigStore {
+  readonly uploadDir: string;
+  private readonly file: string;
+
+  constructor(private readonly dataDir: string) {
+    this.uploadDir = join(dataDir, 'uploads');
+    this.file = join(dataDir, FILE);
+    mkdirSync(this.uploadDir, { recursive: true });
+  }
+
+  read(): ConfigDocument {
+    if (!existsSync(this.file)) {
+      return { draft: defaultConfig(), published: null, updatedAt: null, publishedAt: null };
+    }
+    const raw = JSON.parse(readFileSync(this.file, 'utf8')) as ConfigDocument;
+    return {
+      draft: viewerConfigSchema.parse(raw.draft),
+      published: raw.published ? viewerConfigSchema.parse(raw.published) : null,
+      updatedAt: raw.updatedAt ?? null,
+      publishedAt: raw.publishedAt ?? null,
+    };
+  }
+
+  private write(doc: ConfigDocument): ConfigDocument {
+    const tmp = `${this.file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(doc, null, 2), 'utf8');
+    renameSync(tmp, this.file);
+    return doc;
+  }
+
+  saveDraft(draft: ViewerConfig): ConfigDocument {
+    const doc = this.read();
+    return this.write({ ...doc, draft, updatedAt: new Date().toISOString() });
+  }
+
+  publish(): ConfigDocument {
+    const doc = this.read();
+    const now = new Date().toISOString();
+    const previous = doc.published ? uploadsOf(doc.published) : [];
+    const result = this.write({ ...doc, published: structuredClone(doc.draft), publishedAt: now });
+    this.removeUnreferencedUploads(result, previous);
+    return result;
+  }
+
+  /** Löscht hochgeladene Dateien, auf die weder Entwurf noch veröffentlichte Fassung zeigen. */
+  removeUnreferencedUploads(doc: ConfigDocument, candidates?: string[]): void {
+    const inUse = new Set<string>();
+    for (const cfg of [doc.draft, doc.published]) if (cfg) for (const f of uploadsOf(cfg)) inUse.add(f);
+    for (const name of candidates ?? []) {
+      if (!inUse.has(name) && existsSync(join(this.uploadDir, name))) unlinkSync(join(this.uploadDir, name));
+    }
+  }
+}

@@ -1,0 +1,28 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { defaultConfig } from '@axon-viewer/shared';
+import { usePublicConfig } from './composables/usePublicConfig';
+import { useApplyBranding } from './composables/useBranding';
+import { notice } from './composables/useNotify';
+
+const route = useRoute();
+const { config } = usePublicConfig();
+const axon = defaultConfig().branding;
+
+// Das Backoffice bleibt im AXON-Design; das Kundenbranding gilt nur im Viewer
+const isBackoffice = computed(() => route.path.startsWith('/backoffice'));
+useApplyBranding(computed(() => (isBackoffice.value ? axon : config.value.branding)));
+
+const open = ref(false);
+watch(notice, (n) => (open.value = !!n));
+</script>
+
+<template>
+  <v-app>
+    <router-view />
+    <v-snackbar v-model="open" :timeout="3500" :color="notice?.tone === 'error' ? '#c93c3c' : '#1b1d26'">
+      {{ notice?.text }}
+    </v-snackbar>
+  </v-app>
+</template>

@@ -1,0 +1,1009 @@
+{
+  "shell": {
+    "idShort": "Base",
+    "id": "https://viewer-rc.test.dti.neoception.dev/at/aas?itemId=VNDP77EV202504291",
+    "assetInformation": {
+      "assetKind": "Instance",
+      "globalAssetId": "https://viewer-rc.test.dti.neoception.dev/at/VNDP77EV202504291",
+      "assetType": "IRI",
+      "defaultThumbnail": {
+        "path": "/aasx/suppl/image.png",
+        "contentType": "image/png"
+      }
+    },
+    "submodels": [
+      {
+        "type": "ModelReference",
+        "referredSemanticId": {
+          "type": "ExternalReference",
+          "keys": [
+            {
+              "type": "GlobalReference",
+              "value": "0173-1#01-AHE582#003"
+            }
+          ]
+        },
+        "keys": [
+          {
+            "type": "Submodel",
+            "value": "https://viewer-rc.test.dti.neoception.dev/at/sm/ProductChangeNotifications?itemId=VNDP77EV202504291"
+          }
+        ]
+      },
+      {
+        "type": "ModelReference",
+        "referredSemanticId": {
+          "type": "ExternalReference",
+          "keys": [
+            {
+              "type": "GlobalReference",
+              "value": "https://admin-shell.io/idta/nameplate/3/0/Nameplate"
+            }
+          ]
+        },
+        "keys": [
+          {
+            "type": "Submodel",
+            "value": "https://viewer-rc.test.dti.neoception.dev/at/sm/Nameplate?itemId=VNDP77EV202504291"
+          }
+        ]
+      },
+      {
+        "type": "ModelReference",
+        "referredSemanticId": {
+          "type": "ExternalReference",
+          "keys": [
+            {
+              "type": "GlobalReference",
+              "value": "0173-1#01-AHF578#003"
+            }
+          ]
+        },
+        "keys": [
+          {
+            "type": "Submodel",
+            "value": "https://viewer-rc.test.dti.neoception.dev/at/sm/HandoverDocumentation?itemId=VNDP77EV202504291"
+          }
+        ]
+      },
+      {
+        "type": "ModelReference",
+        "referredSemanticId": {
+          "type": "ExternalReference",
+          "keys": [
+            {
+              "type": "GlobalReference",
+              "value": "https://neoception.com/test/bug11416/sm/Listen/semantic"
+            }
+          ]
+        },
+        "keys": [
+          {
+            "type": "Submodel",
+            "value": "https://viewer-rc.test.dti.neoception.dev/at/sm/Bug11416_Listen?itemId=VNDP77EV202504291"
+          }
+        ]
+      },
+      {
+        "type": "ModelReference",
+        "referredSemanticId": {
+          "type": "ExternalReference",
+          "keys": [
+            {
+              "type": "GlobalReference",
+              "value": "https://neoception.com/test/us11381/sm/Units/semantic"
+            }
+          ]
+        },
+        "keys": [
+          {
+            "type": "Submodel",
+            "value": "https://viewer-rc.test.dti.neoception.dev/at/sm/US11381_Units?itemId=VNDP77EV202504291"
+          }
+        ]
+      }
+    ],
+    "modelType": "AssetAdministrationShell"
+  },
+  "submodels": [
+    {
+      "idShort": "ProductChangeNotifications",
+      "administration": {
+        "version": "1",
+        "revision": "0"
+      },
+      "id": "https://viewer-rc.test.dti.neoception.dev/at/sm/ProductChangeNotifications?itemId=VNDP77EV202504291",
+      "kind": "Instance",
+      "semanticId": {
+        "type": "ExternalReference",
+        "keys": [
+          {
+            "type": "GlobalReference",
+            "value": "0173-1#01-AHE582#003"
+          }
+        ]
+      },
+      "submodelElements": [
+        {
+          "idShort": "Records",
+          "semanticId": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "0173-1#02-ABI294#003"
+              }
+            ]
+          },
+          "typeValueListElement": "SubmodelElementCollection",
+          "value": [
+            {
+              "semanticId": {
+                "type": "ExternalReference",
+                "keys": [
+                  {
+                    "type": "GlobalReference",
+                    "value": "0173-1#02-ABI294#003/0173-1#01-AHE583#003"
+                  }
+                ]
+              },
+              "value": [
+                {
+                  "idShort": "Manufacturer",
+                  "semanticId": {
+                    "type": "ExternalReference",
+                    "keys": [
+                      {
+                        "type": "GlobalReference",
+                        "value": "0173-1#02-ABI295#003/0173-1#01-AHE584#003"
+                      }
+                    ]
+                  },
+                  "value": [
+                    {
+                      "idShort": "ManufacturerName",
+                      "semanticId": {
+                        "type": "ExternalReference",
+                        "keys": [
+                          {
+                            "type": "GlobalReference",
+                            "value": "0173-1#02-AAO677#004"
+                          }
+                        ]
+                      },
+                      "value": [
+                        {
+                          "language": "de",
+                          "text": "U.I. Lapp GmbH"
+                        },
+                        {
+                          "language": "en",
+                          "text": "U.I. Lapp GmbH"
+                        }
+                      ],
+                      "modelType": "MultiLanguageProperty"
+                    }
+                  ],
+                  "modelType": "SubmodelElementCollection"
+                },
+                {
+                  "idShort": "ManufacturerChangeID",
+                  "semanticId": {
+                    "type": "ExternalReference",
+                    "keys": [
+                      {
+                        "type": "GlobalReference",
+                        "value": "0173-1#02-ABG772#002"
+                      }
+                    ]
+                  },
+                  "valueType": "xs:string",
+                  "value": "41",
+                  "modelType": "Property"
+                },
+                {
+                  "idShort": "PcnType",
+                  "semanticId": {
+                    "type": "ExternalReference",
+                    "keys": [
+                      {
+                        "type": "GlobalReference",
+                        "value": "http://admin-shell.io/VDMA/Fluidics/ProductChangeNotification/PcnType/1/0"
+                      }
+                    ]
+                  },
+                  "valueType": "xs:string",
+                  "value": "PCN",
+                  "modelType": "Property"
+                },
+                {
+                  "idShort": "ItemCategories",
+                  "semanticId": {
+                    "type": "ExternalReference",
+                    "keys": [
+                      {
+                        "type": "GlobalReference",
+                        "value": "http://admin-shell.io/VDMA/Fluidics/ProductChangeNotification/ItemCategory/List/1/0"
+                      }
+                    ]
+                  },
+                  "typeValueListElement": "SubmodelElementCollection",
+                  "value": [
+                    {
+                      "semanticId": {
+                        "type": "ExternalReference",
+                        "keys": [
+                          {
+                            "type": "GlobalReference",
+                            "value": "http://admin-shell.io/VDMA/Fluidics/ProductChangeNotification/ItemCategory/1/0"
+                          }
+                        ]
+                      },
+                      "value": [
+                        {
+                          "idShort": "ItemClassificationSystem",
+                          "semanticId": {
+                            "type": "ExternalReference",
+                            "keys": [
+                              {
+                                "type": "GlobalReference",
+                                "value": "http://admin-shell.io/VDMA/Fluidics/ProductChangeNotification/ItemCategory/ItemClassificationSystem/1/0"
+                              }
+                            ]
+                          },
+                          "valueType": "xs:string",
+                          "value": "PCN",
+                          "modelType": "Property"
+                        },
+                        {
+                          "idShort": "VersionOfClassificationSystem",
+                          "semanticId": {
+                            "type": "ExternalReference",
+                            "keys": [
+                              {
+                                "type": "GlobalReference",
+                                "value": "0173-1#02-AAR710#002"
+                              }
+                            ]
+                          },
+                          "valueType": "xs:string",
+                          "value": "VDMA24903",
+                          "modelType": "Property"
+                        }
+                      ],
+                      "modelType": "SubmodelElementCollection"
+                    }
+                  ],
+                  "modelType": "SubmodelElementList"
+                }
+              ],
+              "modelType": "SubmodelElementCollection"
+            }
+          ],
+          "modelType": "SubmodelElementList"
+        }
+      ],
+      "modelType": "Submodel"
+    },
+    {
+      "idShort": "Nameplate",
+      "administration": {
+        "version": "3",
+        "revision": "0"
+      },
+      "id": "https://viewer-rc.test.dti.neoception.dev/at/sm/Nameplate?itemId=VNDP77EV202504291",
+      "kind": "Instance",
+      "semanticId": {
+        "type": "ExternalReference",
+        "keys": [
+          {
+            "type": "GlobalReference",
+            "value": "https://admin-shell.io/idta/nameplate/3/0/Nameplate"
+          }
+        ]
+      },
+      "submodelElements": [
+        {
+          "idShort": "URIOfTheProduct",
+          "semanticId": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "0112/2///61987#ABN590#002"
+              }
+            ]
+          },
+          "valueType": "xs:anyURI",
+          "value": "Line 1\\nLine 2\\nLine 3",
+          "modelType": "Property"
+        },
+        {
+          "idShort": "ManufacturerName",
+          "semanticId": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "0112/2///61987#ABA565#009"
+              }
+            ]
+          },
+          "value": [
+            {
+              "language": "de",
+              "text": "VoltaNova GmbH"
+            },
+            {
+              "language": "en",
+              "text": "VoltaNova GmbH"
+            }
+          ],
+          "modelType": "MultiLanguageProperty"
+        },
+        {
+          "idShort": "SerialNumber",
+          "semanticId": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "0112/2///61987#ABA951#009"
+              }
+            ]
+          },
+          "valueType": "xs:string",
+          "value": "VNDP77EV202504291",
+          "modelType": "Property"
+        },
+        {
+          "idShort": "Markings",
+          "semanticId": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "0112/2///61360_7#AAS006#001"
+              }
+            ]
+          },
+          "typeValueListElement": "SubmodelElementCollection",
+          "value": [
+            {
+              "semanticId": {
+                "type": "ExternalReference",
+                "keys": [
+                  {
+                    "type": "GlobalReference",
+                    "value": "0112/2///61360_7#AAS009#001"
+                  }
+                ]
+              },
+              "value": [
+                {
+                  "idShort": "MarkingName",
+                  "semanticId": {
+                    "type": "ExternalReference",
+                    "keys": [
+                      {
+                        "type": "GlobalReference",
+                        "value": "0112/2///61987#ABA231#009"
+                      }
+                    ]
+                  },
+                  "valueType": "xs:string",
+                  "value": "https://industrialdigitaltwin.org/wp-content/uploads/2026/09/IDTA-02097_Submodel_SafetyInstrumentedSystem.pdf",
+                  "modelType": "Property"
+                },
+                {
+                  "idShort": "MarkingFile",
+                  "semanticId": {
+                    "type": "ExternalReference",
+                    "keys": [
+                      {
+                        "type": "GlobalReference",
+                        "value": "0112/2///61987#ABO100#002"
+                      }
+                    ]
+                  },
+                  "value": "/aasx/suppl/demo.stp",
+                  "contentType": "model/step",
+                  "modelType": "File"
+                }
+              ],
+              "modelType": "SubmodelElementCollection"
+            },
+            {
+              "semanticId": {
+                "type": "ExternalReference",
+                "keys": [
+                  {
+                    "type": "GlobalReference",
+                    "value": "0112/2///61360_7#AAS009#001"
+                  }
+                ]
+              },
+              "value": [
+                {
+                  "idShort": "MarkingName",
+                  "semanticId": {
+                    "type": "ExternalReference",
+                    "keys": [
+                      {
+                        "type": "GlobalReference",
+                        "value": "0112/2///61987#ABA231#009"
+                      }
+                    ]
+                  },
+                  "valueType": "xs:string",
+                  "value": "CE marking",
+                  "modelType": "Property"
+                },
+                {
+                  "idShort": "MarkingFile",
+                  "semanticId": {
+                    "type": "ExternalReference",
+                    "keys": [
+                      {
+                        "type": "GlobalReference",
+                        "value": "0112/2///61987#ABO100#002"
+                      }
+                    ]
+                  },
+                  "value": "https://industrialdigitaltwin.org/wp-content/uploads/2026/09/IDTA-02097_Submodel_SafetyInstrumentedSystem.pdf",
+                  "contentType": "application/octet-stream",
+                  "modelType": "File"
+                }
+              ],
+              "modelType": "SubmodelElementCollection"
+            },
+            {
+              "semanticId": {
+                "type": "ExternalReference",
+                "keys": [
+                  {
+                    "type": "GlobalReference",
+                    "value": "0112/2///61360_7#AAS009#001"
+                  }
+                ]
+              },
+              "value": [
+                {
+                  "idShort": "MarkingName",
+                  "semanticId": {
+                    "type": "ExternalReference",
+                    "keys": [
+                      {
+                        "type": "GlobalReference",
+                        "value": "0112/2///61987#ABA231#009"
+                      }
+                    ]
+                  },
+                  "valueType": "xs:string",
+                  "value": "Filter 1 Wert",
+                  "modelType": "Property"
+                }
+              ],
+              "modelType": "SubmodelElementCollection"
+            }
+          ],
+          "modelType": "SubmodelElementList"
+        }
+      ],
+      "modelType": "Submodel"
+    },
+    {
+      "idShort": "HandoverDocumentation",
+      "administration": {
+        "version": "2",
+        "revision": "0"
+      },
+      "id": "https://viewer-rc.test.dti.neoception.dev/at/sm/HandoverDocumentation?itemId=VNDP77EV202504291",
+      "kind": "Instance",
+      "semanticId": {
+        "type": "ExternalReference",
+        "keys": [
+          {
+            "type": "GlobalReference",
+            "value": "0173-1#01-AHF578#003"
+          }
+        ]
+      },
+      "submodelElements": [
+        {
+          "idShort": "Documents",
+          "displayName": [
+            {
+              "language": "de",
+              "text": "Dokumente (Übergabedokumentation)"
+            },
+            {
+              "language": "en",
+              "text": "Documents (handover documentation)"
+            }
+          ],
+          "semanticId": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "0173-1#02-ABI500#003"
+              }
+            ]
+          },
+          "typeValueListElement": "SubmodelElementCollection",
+          "value": [
+            {
+              "semanticId": {
+                "type": "ExternalReference",
+                "keys": [
+                  {
+                    "type": "GlobalReference",
+                    "value": "0173-1#02-ABI500#003/0173-1#01-AHF579#003"
+                  }
+                ]
+              },
+              "value": [
+                {
+                  "idShort": "DocumentVersions",
+                  "displayName": [
+                    {
+                      "language": "de",
+                      "text": "Dokumentenversionen"
+                    },
+                    {
+                      "language": "en",
+                      "text": "Document versions"
+                    }
+                  ],
+                  "semanticId": {
+                    "type": "ExternalReference",
+                    "keys": [
+                      {
+                        "type": "GlobalReference",
+                        "value": "0173-1#02-ABI503#003"
+                      }
+                    ]
+                  },
+                  "typeValueListElement": "SubmodelElementCollection",
+                  "value": [
+                    {
+                      "displayName": [
+                        {
+                          "language": "de",
+                          "text": "Document version"
+                        },
+                        {
+                          "language": "en",
+                          "text": "Document version"
+                        }
+                      ],
+                      "semanticId": {
+                        "type": "ExternalReference",
+                        "keys": [
+                          {
+                            "type": "GlobalReference",
+                            "value": "0173-1#02-ABI503#003/0173-1#01-AHF582#003"
+                          }
+                        ]
+                      },
+                      "value": [
+                        {
+                          "idShort": "DigitalFiles",
+                          "displayName": [
+                            {
+                              "language": "de",
+                              "text": "Digitale Dateien"
+                            },
+                            {
+                              "language": "en",
+                              "text": "Digital files"
+                            }
+                          ],
+                          "semanticId": {
+                            "type": "ExternalReference",
+                            "keys": [
+                              {
+                                "type": "GlobalReference",
+                                "value": "0173-1#02-ABK126#002"
+                              }
+                            ]
+                          },
+                          "typeValueListElement": "File",
+                          "value": [
+                            {
+                              "displayName": [
+                                {
+                                  "language": "de",
+                                  "text": "Name der spezifischen digitalen Datei@de"
+                                },
+                                {
+                                  "language": "en",
+                                  "text": "Name of the specific digital file@en"
+                                }
+                              ],
+                              "semanticId": {
+                                "type": "ExternalReference",
+                                "keys": [
+                                  {
+                                    "type": "GlobalReference",
+                                    "value": "0173-1#02-ABK126#002"
+                                  }
+                                ]
+                              },
+                              "value": "/aasx/suppl/DTI_MultiConnectorGuide.pdf",
+                              "contentType": "application/pdf",
+                              "modelType": "File"
+                            }
+                          ],
+                          "modelType": "SubmodelElementList"
+                        }
+                      ],
+                      "modelType": "SubmodelElementCollection"
+                    }
+                  ],
+                  "modelType": "SubmodelElementList"
+                }
+              ],
+              "modelType": "SubmodelElementCollection"
+            },
+            {
+              "semanticId": {
+                "type": "ExternalReference",
+                "keys": [
+                  {
+                    "type": "GlobalReference",
+                    "value": "0173-1#02-ABI500#003/0173-1#01-AHF579#003"
+                  }
+                ]
+              },
+              "value": [
+                {
+                  "idShort": "DocumentVersions",
+                  "displayName": [
+                    {
+                      "language": "de",
+                      "text": "Dokumentenversionen"
+                    },
+                    {
+                      "language": "en",
+                      "text": "Document versions"
+                    }
+                  ],
+                  "semanticId": {
+                    "type": "ExternalReference",
+                    "keys": [
+                      {
+                        "type": "GlobalReference",
+                        "value": "0173-1#02-ABI503#003"
+                      }
+                    ]
+                  },
+                  "typeValueListElement": "SubmodelElementCollection",
+                  "value": [
+                    {
+                      "displayName": [
+                        {
+                          "language": "de",
+                          "text": "Document version"
+                        },
+                        {
+                          "language": "en",
+                          "text": "Document version"
+                        }
+                      ],
+                      "semanticId": {
+                        "type": "ExternalReference",
+                        "keys": [
+                          {
+                            "type": "GlobalReference",
+                            "value": "0173-1#02-ABI503#003/0173-1#01-AHF582#003"
+                          }
+                        ]
+                      },
+                      "value": [
+                        {
+                          "idShort": "DigitalFiles",
+                          "displayName": [
+                            {
+                              "language": "de",
+                              "text": "Digitale Dateien"
+                            },
+                            {
+                              "language": "en",
+                              "text": "Digital files"
+                            }
+                          ],
+                          "semanticId": {
+                            "type": "ExternalReference",
+                            "keys": [
+                              {
+                                "type": "GlobalReference",
+                                "value": "0173-1#02-ABK126#002"
+                              }
+                            ]
+                          },
+                          "typeValueListElement": "File",
+                          "value": [
+                            {
+                              "displayName": [
+                                {
+                                  "language": "de",
+                                  "text": "Name der spezifischen digitalen Datei@de"
+                                },
+                                {
+                                  "language": "en",
+                                  "text": "Name of the specific digital file@en"
+                                }
+                              ],
+                              "semanticId": {
+                                "type": "ExternalReference",
+                                "keys": [
+                                  {
+                                    "type": "GlobalReference",
+                                    "value": "0173-1#02-ABK126#002"
+                                  }
+                                ]
+                              },
+                              "value": "/aasx/suppl/DTI_MultiConnectorGuide.pdf",
+                              "contentType": "application/pdf",
+                              "modelType": "File"
+                            }
+                          ],
+                          "modelType": "SubmodelElementList"
+                        }
+                      ],
+                      "modelType": "SubmodelElementCollection"
+                    }
+                  ],
+                  "modelType": "SubmodelElementList"
+                }
+              ],
+              "modelType": "SubmodelElementCollection"
+            }
+          ],
+          "modelType": "SubmodelElementList"
+        }
+      ],
+      "modelType": "Submodel"
+    },
+    {
+      "idShort": "Bug11416_Listen",
+      "id": "https://viewer-rc.test.dti.neoception.dev/at/sm/Bug11416_Listen?itemId=VNDP77EV202504291",
+      "kind": "Instance",
+      "semanticId": {
+        "type": "ExternalReference",
+        "keys": [
+          {
+            "type": "GlobalReference",
+            "value": "https://neoception.com/test/bug11416/sm/Listen/semantic"
+          }
+        ]
+      },
+      "submodelElements": [
+        {
+          "idShort": "Werte",
+          "typeValueListElement": "Property",
+          "value": [
+            {
+              "valueType": "xs:string",
+              "value": "Bug-11416 W2",
+              "modelType": "Property"
+            },
+            {
+              "valueType": "xs:string",
+              "value": "Bug-11416 W0",
+              "modelType": "Property"
+            },
+            {
+              "valueType": "xs:string",
+              "value": "Bug-11416 W4",
+              "modelType": "Property"
+            }
+          ],
+          "modelType": "SubmodelElementList"
+        },
+        {
+          "idShort": "Dokumente",
+          "typeValueListElement": "SubmodelElementCollection",
+          "value": [
+            {
+              "value": [
+                {
+                  "idShort": "Titel",
+                  "valueType": "xs:string",
+                  "value": "Bug-11416 D0_Titel",
+                  "modelType": "Property"
+                },
+                {
+                  "idShort": "Datei",
+                  "value": "/aasx/suppl/Bug11416_D0_Datei.txt",
+                  "contentType": "text/plain",
+                  "modelType": "File"
+                }
+              ],
+              "modelType": "SubmodelElementCollection"
+            },
+            {
+              "value": [
+                {
+                  "idShort": "Titel",
+                  "valueType": "xs:string",
+                  "value": "Bug-11416 D3_Titel",
+                  "modelType": "Property"
+                },
+                {
+                  "idShort": "Datei",
+                  "value": "/aasx/suppl/Bug11416_D3_Datei.txt",
+                  "contentType": "text/plain",
+                  "modelType": "File"
+                }
+              ],
+              "modelType": "SubmodelElementCollection"
+            },
+            {
+              "value": [
+                {
+                  "idShort": "Titel",
+                  "valueType": "xs:string",
+                  "value": "Bug-11416 D4_Titel",
+                  "modelType": "Property"
+                }
+              ],
+              "modelType": "SubmodelElementCollection"
+            }
+          ],
+          "modelType": "SubmodelElementList"
+        },
+        {
+          "idShort": "Ordner",
+          "typeValueListElement": "SubmodelElementCollection",
+          "value": [
+            {
+              "value": [
+                {
+                  "idShort": "Versionen",
+                  "typeValueListElement": "SubmodelElementCollection",
+                  "value": [
+                    {
+                      "value": [
+                        {
+                          "idShort": "Datei",
+                          "value": "/aasx/suppl/Bug11416_O0V1.txt",
+                          "contentType": "text/plain",
+                          "modelType": "File"
+                        }
+                      ],
+                      "modelType": "SubmodelElementCollection"
+                    }
+                  ],
+                  "modelType": "SubmodelElementList"
+                }
+              ],
+              "modelType": "SubmodelElementCollection"
+            },
+            {
+              "value": [
+                {
+                  "idShort": "Versionen",
+                  "typeValueListElement": "SubmodelElementCollection",
+                  "value": [
+                    {
+                      "value": [
+                        {
+                          "idShort": "Datei",
+                          "value": "/aasx/suppl/Bug11416_O2V2.txt",
+                          "contentType": "text/plain",
+                          "modelType": "File"
+                        }
+                      ],
+                      "modelType": "SubmodelElementCollection"
+                    },
+                    {
+                      "value": [
+                        {
+                          "idShort": "Datei",
+                          "value": "/aasx/suppl/Bug11416_O2V0.txt",
+                          "contentType": "text/plain",
+                          "modelType": "File"
+                        }
+                      ],
+                      "modelType": "SubmodelElementCollection"
+                    }
+                  ],
+                  "modelType": "SubmodelElementList"
+                }
+              ],
+              "modelType": "SubmodelElementCollection"
+            }
+          ],
+          "modelType": "SubmodelElementList"
+        }
+      ],
+      "modelType": "Submodel"
+    },
+    {
+      "idShort": "US11381_Units",
+      "id": "https://viewer-rc.test.dti.neoception.dev/at/sm/US11381_Units?itemId=VNDP77EV202504291",
+      "kind": "Instance",
+      "semanticId": {
+        "type": "ExternalReference",
+        "keys": [
+          {
+            "type": "GlobalReference",
+            "value": "https://neoception.com/test/us11381/sm/Units/semantic"
+          }
+        ]
+      },
+      "submodelElements": [
+        {
+          "idShort": "Spannung",
+          "semanticId": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://neoception.com/test/us11381/cd/Spannung"
+              }
+            ]
+          },
+          "valueType": "xs:double",
+          "value": "230",
+          "modelType": "Property"
+        },
+        {
+          "idShort": "Gewicht",
+          "semanticId": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://neoception.com/test/us11381/cd/Gewicht"
+              }
+            ]
+          },
+          "valueType": "xs:double",
+          "value": "12.5",
+          "modelType": "Property"
+        },
+        {
+          "idShort": "NurUnitId",
+          "semanticId": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://neoception.com/test/us11381/cd/NurUnitId"
+              }
+            ]
+          },
+          "valueType": "xs:double",
+          "value": "7",
+          "modelType": "Property"
+        },
+        {
+          "idShort": "OhneCd",
+          "semanticId": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "https://neoception.com/test/us11381/cd/GibtEsNicht"
+              }
+            ]
+          },
+          "valueType": "xs:double",
+          "value": "8",
+          "modelType": "Property"
+        },
+        {
+          "idShort": "OhneSemId",
+          "valueType": "xs:double",
+          "value": "9",
+          "modelType": "Property"
+        }
+      ],
+      "modelType": "Submodel"
+    }
+  ]
+}

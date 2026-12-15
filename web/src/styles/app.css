@@ -1,0 +1,235 @@
+@import '../assets/ds/tokens.css';
+
+/*
+ * Werte aus dem Neoception Design System (components/bundle.css und bundle.js) und aus den
+ * Boards des Artefakts. Alles, was das Branding verändern darf, läuft über die --av-*-Variablen;
+ * deren Startwerte sind die der AXON-Vorlage.
+ */
+:root {
+  --av-primary: #00a587;
+  --av-on-primary: #ffffff;
+  --av-hero: #1c5db3;
+  --av-on-hero: #ffffff;
+  --av-bg: #efefef;
+  --av-text: #1b1d26;
+  --av-link: #00846d;
+  --av-font: 'Raleway', 'Helvetica Neue', Arial, sans-serif;
+  --av-heading-weight: 700;
+  --av-heading-strong: 800;
+  --av-card-radius: 0px;
+  --av-button-radius: 999px;
+  --av-shadow: 0 2px 6px rgba(27, 29, 38, 0.07);
+
+  /* abgeleitet */
+  --av-primary-hover: color-mix(in srgb, var(--av-primary) 80%, #000);
+  --av-primary-tint: color-mix(in srgb, var(--av-primary) 10%, #fff);
+  --av-hero-tint: color-mix(in srgb, var(--av-hero) 10%, #fff);
+  --av-hero-soft: color-mix(in srgb, var(--av-hero) 15%, #fff);
+  --av-link-hover: color-mix(in srgb, var(--av-link) 75%, #000);
+  --av-muted: #43454f;
+  --av-line: #e3e4e7;
+  --av-line-strong: #cbccd2;
+  --av-accent-on-dark: #5fd3bb;
+  --av-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --av-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--av-bg);
+}
+
+body {
+  font-family: var(--av-font);
+  color: var(--av-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Vuetify-Grundflächen auf das Design zurücksetzen */
+.v-application {
+  font-family: var(--av-font) !important;
+  background: var(--av-bg) !important;
+  color: var(--av-text) !important;
+  line-height: normal;
+}
+
+.v-application h1,
+.v-application h2,
+.v-application h3 {
+  margin: 0;
+  color: inherit;
+}
+
+a {
+  color: var(--av-link);
+}
+a:hover {
+  color: var(--av-link-hover);
+}
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid #1c5db3;
+  outline-offset: 2px;
+}
+
+::selection {
+  background: #c5ebe3;
+  color: #1b1d26;
+}
+
+.mono {
+  font-family: var(--av-mono);
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--av-link);
+}
+
+.more-link {
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.more-link:hover {
+  text-decoration: none;
+}
+
+/* Segmentierte Umschalter (Ansicht, Gerät, Formen) */
+.seg-group {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #efefef;
+  border-radius: 999px;
+}
+.seg {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  height: 36px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #43454f;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.seg:hover {
+  color: #1b1d26;
+}
+.seg.is-active,
+.seg[aria-current='page'] {
+  background: #ffffff;
+  color: #1b1d26;
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(27, 29, 38, 0.06);
+}
+.seg.is-soon {
+  cursor: default;
+  color: #5c5f6b;
+  border: 1px dashed #cbccd2;
+}
+.seg:focus-visible {
+  outline: 2px solid #1c5db3;
+  outline-offset: 2px;
+}
+
+/* Kachel */
+.tile {
+  background: #ffffff;
+  border-radius: var(--av-card-radius);
+  box-shadow: var(--av-shadow);
+  transition:
+    transform 240ms var(--av-ease),
+    box-shadow 240ms var(--av-ease);
+}
+.tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(27, 29, 38, 0.09);
+}
+
+.icon-tile {
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.icon-tile img {
+  width: 28px;
+  height: 28px;
+}
+.icon-tile.is-blue {
+  background: var(--av-hero-tint);
+}
+.icon-tile.is-green {
+  background: var(--av-primary-tint);
+}
+.icon-tile.is-violet {
+  background: #f6e9f7;
+}
+
+@media (max-width: 759px) {
+  .icon-tile {
+    width: 44px;
+    height: 44px;
+  }
+  .icon-tile img {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+/* Vuetify-Snackbar im Stil des Systems */
+.v-snackbar__wrapper {
+  border-radius: 0 !important;
+  font-family: var(--av-font);
+}
+
+/* Backoffice-Karte (Board „Backoffice“: Abschnitte Farben, Typografie, Formen) */
+.bo-card {
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(27, 29, 38, 0.07);
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.bo-card__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.bo-card__lead {
+  margin: 0;
+  font-size: 14px;
+  color: #43454f;
+}

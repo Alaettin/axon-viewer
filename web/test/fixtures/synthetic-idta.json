@@ -1,0 +1,81 @@
+{
+  "shell": {
+    "modelType": "AssetAdministrationShell",
+    "id": "https://example.com/aas?itemId=X1",
+    "idShort": "Synthetic",
+    "assetInformation": { "assetKind": "Instance", "globalAssetId": "https://example.com/X1" },
+    "submodels": []
+  },
+  "submodels": [
+    {
+      "modelType": "Submodel",
+      "id": "https://example.com/sm/CarbonFootprint?itemId=X1",
+      "idShort": "CarbonFootprint",
+      "semanticId": { "type": "ExternalReference", "keys": [{ "type": "GlobalReference", "value": "https://admin-shell.io/idta/CarbonFootprint/CarbonFootprint/0/9" }] },
+      "submodelElements": [
+        {
+          "modelType": "SubmodelElementCollection",
+          "idShort": "ProductCarbonFootprint",
+          "value": [
+            { "modelType": "Property", "idShort": "PCFCalculationMethod", "valueType": "xs:string", "value": "GHG Protocol" },
+            { "modelType": "Property", "idShort": "PCFCO2eq", "valueType": "xs:double", "value": "4.82" },
+            { "modelType": "Property", "idShort": "PCFLifeCyclePhase", "valueType": "xs:string", "value": "A1-A3" }
+          ]
+        },
+        {
+          "modelType": "SubmodelElementCollection",
+          "idShort": "TransportCarbonFootprint",
+          "value": [{ "modelType": "Property", "idShort": "TCFCO2eq", "valueType": "xs:double", "value": "0.37" }]
+        }
+      ]
+    },
+    {
+      "modelType": "Submodel",
+      "id": "https://example.com/sm/ContactInformation?itemId=X1",
+      "idShort": "ContactInformation",
+      "semanticId": { "type": "ExternalReference", "keys": [{ "type": "GlobalReference", "value": "https://admin-shell.io/zvei/nameplate/1/0/ContactInformations" }] },
+      "submodelElements": [
+        {
+          "modelType": "SubmodelElementCollection",
+          "idShort": "ContactInformation",
+          "value": [
+            { "modelType": "MultiLanguageProperty", "idShort": "Company", "value": [{ "language": "de", "text": "Beispiel GmbH" }] },
+            { "modelType": "MultiLanguageProperty", "idShort": "Street", "value": [{ "language": "de", "text": "Musterweg 1" }] },
+            { "modelType": "MultiLanguageProperty", "idShort": "Zipcode", "value": [{ "language": "de", "text": "68000" }] },
+            { "modelType": "MultiLanguageProperty", "idShort": "CityTown", "value": [{ "language": "de", "text": "Mannheim" }] },
+            {
+              "modelType": "SubmodelElementCollection",
+              "idShort": "Phone",
+              "value": [{ "modelType": "MultiLanguageProperty", "idShort": "TelephoneNumber", "value": [{ "language": "de", "text": "+49 621 000000" }] }]
+            },
+            {
+              "modelType": "SubmodelElementCollection",
+              "idShort": "Email",
+              "value": [{ "modelType": "Property", "idShort": "EmailAddress", "valueType": "xs:string", "value": "service@example.com" }]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "modelType": "Submodel",
+      "id": "https://example.com/sm/HierarchicalStructures?itemId=X1",
+      "idShort": "HierarchicalStructures",
+      "semanticId": { "type": "ExternalReference", "keys": [{ "type": "GlobalReference", "value": "https://admin-shell.io/idta/HierarchicalStructures/1/1/Submodel" }] },
+      "submodelElements": [
+        { "modelType": "Property", "idShort": "ArcheType", "valueType": "xs:string", "value": "Full" },
+        {
+          "modelType": "Entity",
+          "idShort": "EntryNode",
+          "entityType": "SelfManagedEntity",
+          "displayName": [{ "language": "de", "text": "VS200" }],
+          "statements": [
+            { "modelType": "Entity", "idShort": "Housing", "entityType": "CoManagedEntity", "displayName": [{ "language": "de", "text": "Gehäuse" }] },
+            { "modelType": "Entity", "idShort": "Electronics", "entityType": "CoManagedEntity", "displayName": [{ "language": "de", "text": "Elektronik" }] },
+            { "modelType": "Entity", "idShort": "Cable", "entityType": "CoManagedEntity", "displayName": [{ "language": "de", "text": "Kabel M12" }] }
+          ]
+        }
+      ]
+    }
+  ]
+}
