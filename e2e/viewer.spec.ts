@@ -36,9 +36,9 @@ test('Backoffice verlangt eine Anmeldung und weist ein falsches Passwort ab', as
 test('AAS-Server einrichten, Verbindung prüfen, veröffentlichen', async ({ page }) => {
   await login(page);
   await page.fill('#srv-base', BASE_URL);
-  await page.getByRole('button', { name: 'Vorschlag übernehmen' }).click();
-  await expect(page.locator('#srv-template')).toHaveValue('https://viewer-rc.test.dti.neoception.dev/aas?itemId={itemId}');
+  await page.fill('#srv-domain', 'https://viewer-rc.test.dti.neoception.dev/at');
   await page.fill('#srv-item', ITEM);
+  await expect(page.locator('[data-test=id-rules]')).toContainText(`https://viewer-rc.test.dti.neoception.dev/at/aas?itemId=${ITEM}`);
   await page.getByRole('button', { name: 'Verbindung prüfen' }).click();
   await expect(page.locator('.step').nth(1)).toContainText('200', { timeout: 120_000 });
   await publish(page);
@@ -53,7 +53,7 @@ test('Standard-Ansicht zeigt Hersteller, Seriennummer und Dokumente', async ({ p
 });
 
 test('Adressen des alten Viewers (/at/ und /aas?itemId=) führen auf das Produkt', async ({ page }) => {
-  for (const path of [`/at/${ITEM}`, `/aas?itemId=${ITEM}`]) {
+  for (const path of [`/at/${ITEM}`, `/at/aas?itemId=${ITEM}`, `/aas?itemId=${ITEM}`]) {
     await page.goto(path);
     await expect(page).toHaveURL(new RegExp(`/${ITEM}$`));
     await expect(page.locator('.hero__serial-value')).toHaveText(ITEM);

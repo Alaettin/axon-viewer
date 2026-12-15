@@ -1,4 +1,4 @@
-import { aasIdFor, base64Url, normalizeBaseUrl, resolveAasIdTemplate } from '@axon-viewer/shared';
+import { base64Url, dtiIds, normalizeBaseUrl, resolveIdDomain } from '@axon-viewer/shared';
 import type { AssetAdministrationShell, Submodel, SubmodelElement } from '../domain/aasTypes';
 import { isNotFound } from '../domain/aasErrors';
 import { createHttpClient, type RawResponse } from './httpClient';
@@ -17,8 +17,8 @@ export function asThumbnail(res: RawResponse<Blob | null>): Blob | null {
 
 export interface AasTarget {
   baseUrl: string;
-  /** Leer: eigene Adresse des Viewers, siehe resolveAasIdTemplate. */
-  aasIdTemplate: string;
+  /** Leer: eigene Adresse des Viewers, siehe resolveIdDomain. */
+  idDomain: string;
 }
 
 /** Lesender Zugriff auf eine Axon-Core-Instanz nach AAS Part 2. */
@@ -27,8 +27,8 @@ export function createAasApi(target: AasTarget) {
   const http = createHttpClient({ baseUrl, timeoutMs: AAS_TIMEOUT_MS });
   const submodelPath = (submodelId: string) => `/submodels/${base64Url(submodelId)}`;
   const elementPath = (submodelId: string, idShortPath: string) => `${submodelPath(submodelId)}/submodel-elements/${encodeURIComponent(idShortPath)}`;
-  const template = resolveAasIdTemplate(target.aasIdTemplate, globalThis.location?.origin ?? '');
-  const shellId = (itemId: string) => aasIdFor(template, itemId);
+  const idDomain = resolveIdDomain(target.idDomain, globalThis.location?.origin ?? '');
+  const shellId = (itemId: string) => dtiIds(idDomain, itemId).aasId;
   const shellPath = (itemId: string) => `/shells/${base64Url(shellId(itemId))}`;
 
   return {

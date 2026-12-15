@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { idDomainFromTemplate } from './aasId';
 
 /** Feste Schriftliste als Rückfall, wenn die Google-Liste nicht erreichbar ist. Arial ist eine Systemschrift. */
 export const FONTS = ['Raleway', 'Inter', 'Open Sans', 'Roboto', 'Source Sans 3', 'IBM Plex Sans', 'Poppins', 'Arial'] as const;
@@ -76,10 +77,10 @@ function migrateBranding(raw: unknown): unknown {
 export const brandingSchema = z.preprocess(migrateBranding, brandingObject);
 
 export const serverSchema = z.object({
-  /** Base URL der Axon-Core-Instanz, z. B. https://rc.test.dti.neoception.dev/ */
+  /** AAS-Repo-Basis-URL der Axon-Core-Instanz, z. B. https://rc.test.dti.neoception.dev/ */
   baseUrl: z.string(),
-  /** Kennung der Verwaltungsschale mit Platzhalter {itemId}. */
-  aasIdTemplate: z.string(),
+  /** ID-Domain, aus der Axon Core die Kennungen bildet; leer: eigene Adresse des Viewers. */
+  idDomain: z.string(),
   /** Item-ID für den Verbindungstest im Backoffice. */
   testItemId: z.string(),
 });
@@ -226,6 +227,12 @@ function migrateConfig(raw: unknown): unknown {
   if (views) {
     delete views.poweredBy;
     c.views = views;
+  }
+  if (c.server && typeof c.server === 'object') {
+    const server = { ...(c.server as Record<string, unknown>) };
+    if (typeof server.idDomain !== 'string') server.idDomain = typeof server.aasIdTemplate === 'string' ? idDomainFromTemplate(server.aasIdTemplate) : '';
+    delete server.aasIdTemplate;
+    c.server = server;
   }
   c.header ??= defaultHeader();
   c.tiles ??= defaultTiles();

@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory, type RouteLocationNormalized, type RouteRecordRaw } from 'vue-router';
+import { createRouter, createWebHistory, type LocationQuery, type RouteLocationNormalized, type RouteLocationRaw, type RouteRecordRaw } from 'vue-router';
 import type { AuthStore } from '../di/authStore';
 import { queryClient } from '../plugins/query';
 import { ensurePublicConfig } from '../composables/usePublicConfig';
@@ -16,22 +16,23 @@ export const ROUTES = {
   footer: 'bo-footer',
 } as const;
 
+/** AAS-ID als Adresse (ID-Domain + /aas?itemId=): führt auf das Produkt. */
+const fromAasId = (query: LocationQuery): RouteLocationRaw => {
+  const { itemId, ...rest } = query;
+  return typeof itemId === 'string' && itemId ? { name: ROUTES.standard, params: { itemId }, query: rest } : { path: '/' };
+};
+
 /**
- * Pfade des alten Viewers. Axon Core bildet Schalenkennung (/aas?itemId=) und Asset-ID (/at/)
- * aus der Viewer-Adresse, und diese Adressen stehen auf vorhandenen QR-Codes. Löst dieser Viewer
- * den alten ab, müssen sie weiter auf das Produkt führen.
+ * Adressen aus den Kennungen von Axon Core. Asset-ID (ID-Domain + / + Item-ID) und AAS-ID
+ * (ID-Domain + /aas?itemId=) stehen auf vorhandenen QR-Codes. Auf rc ist die ID-Domain
+ * https://viewer-rc.test.dti.neoception.dev/at, daher auch die Formen mit /at.
  */
 export const legacyRoutes: RouteRecordRaw[] = [
+  { path: '/aas', redirect: (to) => fromAasId(to.query) },
+  { path: '/at/aas', redirect: (to) => fromAasId(to.query) },
   {
     path: '/at/:itemId',
     redirect: (to) => ({ name: ROUTES.standard, params: { itemId: to.params.itemId }, query: to.query }),
-  },
-  {
-    path: '/aas',
-    redirect: (to) => {
-      const { itemId, ...rest } = to.query;
-      return typeof itemId === 'string' && itemId ? { name: ROUTES.standard, params: { itemId }, query: rest } : { path: '/' };
-    },
   },
 ];
 

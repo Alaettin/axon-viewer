@@ -31,6 +31,10 @@ describe('Pfade des alten Viewers', () => {
     expect(await land('/aas?itemId=A%20B&entwurf=1')).toBe('/A%20B?entwurf=1');
   });
 
+  it('/at/aas?itemId=<ItemID> (AAS-ID auf rc) führt auf das Produkt, nicht auf die Item-ID „aas“', async () => {
+    expect(await land('/at/aas?itemId=VNDP77EV202504291')).toBe('/VNDP77EV202504291');
+  });
+
   it('/aas ohne Item-ID führt auf die Startseite', async () => {
     expect(await land('/aas')).toBe('/');
   });

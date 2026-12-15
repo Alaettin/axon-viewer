@@ -1,30 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import {
   PRESETS,
-  aasIdFor,
   base64Url,
   contrastRatio,
   defaultConfig,
   onColor,
   isBuiltinPreset,
   publishProblems,
-  resolveAasIdTemplate,
-  suggestAasIdTemplate,
+  dtiIds,
+  idDomainFromTemplate,
+  resolveIdDomain,
   textIn,
   viewerConfigSchema,
 } from '../src/index';
 
 describe('Schalenkennung', () => {
-  it('setzt die Item-ID in die Vorlage ein', () => {
-    expect(aasIdFor('https://viewer-rc.test.dti.neoception.dev/aas?itemId={itemId}', 'VNDP77EV202504291')).toBe(
-      'https://viewer-rc.test.dti.neoception.dev/aas?itemId=VNDP77EV202504291',
-    );
+  it('bildet die Kennungen aus ID-Domain und Item-ID wie Axon Core', () => {
+    expect(dtiIds('https://viewer-lapp.dti.neoception.dev/', 'ABC123')).toEqual({
+      assetId: 'https://viewer-lapp.dti.neoception.dev/ABC123',
+      aasId: 'https://viewer-lapp.dti.neoception.dev/aas?itemId=ABC123',
+      submodelId: 'https://viewer-lapp.dti.neoception.dev/sm/ProductChangeNotifications?itemId=ABC123',
+    });
+    // rc: so meldet Axon Core die Kennungen selbst (15.12.2026), Abfrage liefert 200
+    expect(dtiIds('https://viewer-rc.test.dti.neoception.dev/at', 'VNDP77EV202504291')).toEqual({
+      assetId: 'https://viewer-rc.test.dti.neoception.dev/at/VNDP77EV202504291',
+      aasId: 'https://viewer-rc.test.dti.neoception.dev/at/aas?itemId=VNDP77EV202504291',
+      submodelId: 'https://viewer-rc.test.dti.neoception.dev/at/sm/ProductChangeNotifications?itemId=VNDP77EV202504291',
+    });
   });
 
   it('maskiert Sonderzeichen der Item-ID, damit sie die Abfrage nicht aufbricht', () => {
-    expect(aasIdFor('https://v.example/aas?itemId={itemId}', 'A B&x=1')).toBe(
-      'https://v.example/aas?itemId=A%20B%26x%3D1',
-    );
+    expect(dtiIds('https://v.example', 'A B&x=1').aasId).toBe('https://v.example/aas?itemId=A%20B%26x%3D1');
   });
 
   it('kodiert base64url ohne Auffüllung, wie rc es annimmt', () => {
@@ -34,26 +40,23 @@ describe('Schalenkennung', () => {
     );
   });
 
-  it('schlägt die Vorlage aus der Base URL vor', () => {
-    expect(suggestAasIdTemplate('https://rc.test.dti.neoception.dev/')).toBe(
-      'https://viewer-rc.test.dti.neoception.dev/aas?itemId={itemId}',
-    );
-    expect(suggestAasIdTemplate('kein url')).toBeNull();
+  it('nimmt bei leerer ID-Domain die eigene Adresse des Viewers', () => {
+    expect(resolveIdDomain('', 'https://viewer-rc.test.dti.neoception.dev')).toBe('https://viewer-rc.test.dti.neoception.dev');
+    expect(resolveIdDomain('  ', 'http://localhost:3240')).toBe('http://localhost:3240');
+    expect(resolveIdDomain('https://viewer-lapp.dti.neoception.dev/', 'http://localhost:3240')).toBe('https://viewer-lapp.dti.neoception.dev');
   });
 
-  it('nimmt bei leerer Vorlage die eigene Adresse des Viewers', () => {
-    expect(resolveAasIdTemplate('', 'https://viewer-rc.test.dti.neoception.dev/')).toBe(
-      'https://viewer-rc.test.dti.neoception.dev/aas?itemId={itemId}',
-    );
-    expect(resolveAasIdTemplate('  ', 'http://localhost:3240')).toBe('http://localhost:3240/aas?itemId={itemId}');
-    expect(resolveAasIdTemplate('https://v.example/x?id={itemId}', 'http://localhost:3240')).toBe('https://v.example/x?id={itemId}');
+  it('liest die Domain aus der früheren Vorlage', () => {
+    expect(idDomainFromTemplate('https://viewer-rc.test.dti.neoception.dev/aas?itemId={itemId}')).toBe('https://viewer-rc.test.dti.neoception.dev');
+    expect(idDomainFromTemplate('https://v.example/x/y?id={itemId}')).toBe('https://v.example');
+    expect(idDomainFromTemplate('')).toBe('');
   });
 
-  it('veröffentlicht mit leerer Vorlage, nicht mit einer ohne Platzhalter', () => {
+  it('veröffentlicht mit leerer ID-Domain, nicht mit einer ungültigen', () => {
     const cfg = defaultConfig();
     cfg.server.baseUrl = 'https://rc.test.dti.neoception.dev/';
     expect(publishProblems(cfg)).toEqual([]);
-    cfg.server.aasIdTemplate = 'https://v.example/aas';
+    cfg.server.idDomain = 'viewer-lapp ohne Schema';
     expect(publishProblems(cfg)).toHaveLength(1);
   });
 });
@@ -109,6 +112,12 @@ describe('Migration älterer Konfigurationen', () => {
     branding: { preset: 'petrol', primary: '#00A587', hero: '#384B57', bg: '#FBFBFB', text: '#393939', link: '#384B57', font: 'Inter', headingWeight: '600', radius: '0', buttonShape: 'square', shadow: 'flat', logo: null, logoDark: null, favicon: null },
     views: { standard: true, expert: true, poweredBy: false },
   };
+
+  it('macht aus der AAS-ID-Vorlage die ID-Domain', () => {
+    const cfg = viewerConfigSchema.parse(alt);
+    expect(cfg.server.idDomain).toBe('https://viewer-rc.test.dti.neoception.dev');
+    expect('aasIdTemplate' in cfg.server).toBe(false);
+  });
 
   it('macht aus font die getrennten Schriften und ergänzt die Typografie', () => {
     const cfg = viewerConfigSchema.parse(alt);

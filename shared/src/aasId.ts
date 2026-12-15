@@ -1,17 +1,43 @@
-export const ITEM_ID_PLACEHOLDER = '{itemId}';
-
-/** Setzt die Item-ID in die Vorlage der Schalenkennung ein. */
-export function aasIdFor(template: string, itemId: string): string {
-  return template.split(ITEM_ID_PLACEHOLDER).join(encodeURIComponent(itemId));
+/** Kennungen eines Items nach dem Schema von Axon Core (DTI). */
+export interface DtiIds {
+  /** ID-Domain + / + Item-ID */
+  assetId: string;
+  /** ID-Domain + /aas?itemId= + Item-ID */
+  aasId: string;
+  /** ID-Domain + /sm/ProductChangeNotifications?itemId= + Item-ID */
+  submodelId: string;
 }
 
 /**
- * Wirksame Vorlage der Schalenkennung. Leer heißt: dieser Viewer läuft unter der Adresse, aus der
- * Axon Core die Kennungen bildet (Ablösung des alten Viewers), also die eigene Herkunft.
+ * Wirksame ID-Domain ohne abschließenden Schrägstrich. Leer heißt: dieser Viewer läuft unter der
+ * Domain, aus der Axon Core die Kennungen bildet (Ablösung des alten Viewers), also die eigene Herkunft.
  */
-export function resolveAasIdTemplate(template: string, origin: string): string {
+export function resolveIdDomain(idDomain: string, origin: string): string {
+  return normalizeBaseUrl(idDomain.trim() || origin);
+}
+
+/** Bildet Asset-ID, AAS-ID und Teilmodell-ID aus ID-Domain und Item-ID. */
+export function dtiIds(idDomain: string, itemId: string): DtiIds {
+  const d = normalizeBaseUrl(idDomain);
+  const id = encodeURIComponent(itemId);
+  return {
+    assetId: `${d}/${id}`,
+    aasId: `${d}/aas?itemId=${id}`,
+    submodelId: `${d}/sm/ProductChangeNotifications?itemId=${id}`,
+  };
+}
+
+/** Ältere Konfigurationen hatten eine Vorlage wie https://viewer-…/aas?itemId={itemId}; daraus die Domain. */
+export function idDomainFromTemplate(template: string): string {
   const t = template.trim();
-  return t || `${origin.replace(/\/+$/, '')}/aas?itemId=${ITEM_ID_PLACEHOLDER}`;
+  if (!t) return '';
+  const m = /^(.*?)\/aas\?itemId=\{itemId\}$/.exec(t);
+  if (m) return m[1]!;
+  try {
+    return new URL(t.replace('{itemId}', 'x')).origin;
+  } catch {
+    return '';
+  }
 }
 
 /** base64url ohne Auffüllzeichen, wie die AAS-API Kennungen im Pfad erwartet. */
@@ -25,22 +51,6 @@ export function base64Url(text: string): string {
 /** Base URL ohne abschließenden Schrägstrich. */
 export function normalizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
-}
-
-/**
- * Vorschlag für die Vorlage der Schalenkennung. Bei Axon-Core-Instanzen trägt die Kennung den
- * Host des Viewers: aus https://rc.test.dti.neoception.dev wird
- * https://viewer-rc.test.dti.neoception.dev/aas?itemId={itemId}.
- */
-export function suggestAasIdTemplate(baseUrl: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(normalizeBaseUrl(baseUrl));
-  } catch {
-    return null;
-  }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-  return `${url.protocol}//viewer-${url.host}/aas?itemId=${ITEM_ID_PLACEHOLDER}`;
 }
 
 export function isValidHttpUrl(text: string): boolean {

@@ -21,7 +21,7 @@ export function useAsset(itemId: Ref<string>) {
   const api = computed(() => (configured.value ? createAasApi(config.value.server) : null));
 
   const shellQuery = useQuery({
-    queryKey: computed(() => ['shell', api.value?.baseUrl, config.value.server.aasIdTemplate, itemId.value]),
+    queryKey: computed(() => ['shell', api.value?.baseUrl, config.value.server.idDomain, itemId.value]),
     queryFn: ({ signal }) => api.value!.shell(itemId.value, signal),
     enabled: computed(() => !!api.value && !!itemId.value),
   });
@@ -77,7 +77,7 @@ export function useAsset(itemId: Ref<string>) {
   // Vorschaubild immer abfragen, sobald die Schale da ist: defaultThumbnail sagt nichts darüber,
   // ob der Server wirklich ein Bild liefert (rc antwortet trotz Angabe mit 204).
   const thumbnailQuery = useQuery({
-    queryKey: computed(() => ['thumbnail', api.value?.baseUrl, config.value.server.aasIdTemplate, itemId.value]),
+    queryKey: computed(() => ['thumbnail', api.value?.baseUrl, config.value.server.idDomain, itemId.value]),
     queryFn: ({ signal }) => api.value!.thumbnail(itemId.value, signal),
     enabled: computed(() => !!api.value && !!shellQuery.data.value),
   });

@@ -3,7 +3,7 @@ import { createAasApi } from '../src/api/aasApi';
 
 const api = createAasApi({
   baseUrl: 'https://rc.test.dti.neoception.dev/',
-  aasIdTemplate: 'https://viewer-rc.test.dti.neoception.dev/aas?itemId={itemId}',
+  idDomain: 'https://viewer-rc.test.dti.neoception.dev/',
 });
 
 function answer(status: number, body: BodyInit | null, type?: string) {

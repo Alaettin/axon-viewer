@@ -40,7 +40,7 @@ function filled(): ViewerConfig {
   const cfg = defaultConfig();
   cfg.server = {
     baseUrl: 'https://rc.test.dti.neoception.dev/',
-    aasIdTemplate: 'https://viewer-rc.test.dti.neoception.dev/aas?itemId={itemId}',
+    idDomain: 'https://viewer-rc.test.dti.neoception.dev/',
     testItemId: 'VNDP77EV202504291',
   };
   return cfg;
@@ -91,7 +91,7 @@ describe('Konfiguration', () => {
     const pub = await app.inject({ method: 'POST', url: '/api/admin/publish', headers: auth });
     expect(pub.statusCode).toBe(200);
     const open = (await app.inject({ method: 'GET', url: '/api/config' })).json<{ config: ViewerConfig }>();
-    expect(open.config.server.aasIdTemplate).toContain('{itemId}');
+    expect(open.config.server.idDomain).toBe('https://viewer-rc.test.dti.neoception.dev/');
   });
 
   it('veröffentlicht nicht ohne Base URL', async () => {

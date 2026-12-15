@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ITEM_ID_PLACEHOLDER, isValidHttpUrl, resolveAasIdTemplate, suggestAasIdTemplate } from '@axon-viewer/shared';
+import { dtiIds, isValidHttpUrl, resolveIdDomain } from '@axon-viewer/shared';
 import BoPageHead from '../../components/backoffice/BoPageHead.vue';
 import AvField from '../../components/ds/AvField.vue';
 import AvInput from '../../components/ds/AvInput.vue';
@@ -16,15 +16,17 @@ const admin = useAdminStore();
 const server = computed(() => admin.draft.value!.server);
 
 const baseUrlError = computed(() => (server.value.baseUrl && !isValidHttpUrl(server.value.baseUrl) ? t('backoffice.server.invalidUrl') : null));
-const templateError = computed(() => {
-  const tpl = server.value.aasIdTemplate;
-  if (!tpl) return null;
-  if (!tpl.includes(ITEM_ID_PLACEHOLDER)) return t('backoffice.server.missingPlaceholder', { placeholder: ITEM_ID_PLACEHOLDER });
-  if (!isValidHttpUrl(tpl.replace(ITEM_ID_PLACEHOLDER, 'x'))) return t('backoffice.server.invalidUrl');
-  return null;
+const domainError = computed(() => (server.value.idDomain.trim() && !isValidHttpUrl(server.value.idDomain) ? t('backoffice.server.invalidUrl') : null));
+const ownDomain = `${location.origin}/`;
+/** Wie Axon Core die Kennungen bildet, mit der Test-Item-ID als Beispiel. */
+const idRows = computed(() => {
+  const ids = dtiIds(resolveIdDomain(server.value.idDomain, location.origin), server.value.testItemId.trim() || '<Item-ID>');
+  return [
+    { label: t('backoffice.server.assetId'), rule: t('backoffice.server.ruleAsset'), value: ids.assetId },
+    { label: t('backoffice.server.aasId'), rule: t('backoffice.server.ruleAas'), value: ids.aasId },
+    { label: t('backoffice.server.submodelId'), rule: t('backoffice.server.ruleSubmodel'), value: ids.submodelId },
+  ];
 });
-const suggestion = computed(() => (isValidHttpUrl(server.value.baseUrl) ? suggestAasIdTemplate(server.value.baseUrl) : null));
-const ownTemplate = resolveAasIdTemplate('', location.origin);
 const viewerExample = computed(() => (server.value.testItemId ? `${location.origin}/${encodeURIComponent(server.value.testItemId)}` : null));
 
 interface Step {
@@ -52,7 +54,7 @@ async function check() {
     s[0] = { ...s[0]!, state: 'fail', detail: describe(e) };
   }
   steps.value = [...s];
-  if (!server.value.testItemId || templateError.value) {
+  if (!server.value.testItemId || domainError.value) {
     s[1] = { ...s[1]!, state: 'skipped', detail: t('backoffice.server.stepSkipped') };
   } else {
     try {
@@ -77,16 +79,29 @@ const tone = (st: Step['state']) => (st === 'ok' ? 'success' : st === 'fail' ? '
       <AvField :label="t('backoffice.server.baseUrl')" for="srv-base" :hint="t('backoffice.server.baseUrlHint')" :error="baseUrlError">
         <AvInput id="srv-base" v-model="server.baseUrl" placeholder="https://rc.test.dti.neoception.dev/" :invalid="!!baseUrlError" autocomplete="off" />
       </AvField>
-      <AvField :label="t('backoffice.server.template')" for="srv-template" :hint="t('backoffice.server.templateHint', { placeholder: ITEM_ID_PLACEHOLDER, own: ownTemplate })" :error="templateError">
-        <AvInput id="srv-template" v-model="server.aasIdTemplate" class="mono-input" :placeholder="ownTemplate" :invalid="!!templateError" autocomplete="off" />
+      <AvField :label="t('backoffice.server.idDomain')" for="srv-domain" :hint="t('backoffice.server.idDomainHint', { own: ownDomain })" :error="domainError">
+        <AvInput id="srv-domain" v-model="server.idDomain" placeholder="https://viewer-rc.test.dti.neoception.dev/at" :invalid="!!domainError" autocomplete="off" />
       </AvField>
-      <div v-if="suggestion && suggestion !== server.aasIdTemplate" class="suggest">
-        <span class="mono suggest__value">{{ suggestion }}</span>
-        <AvButton variant="outline" size="sm" @click="server.aasIdTemplate = suggestion">{{ t('backoffice.server.suggest') }}</AvButton>
-      </div>
       <AvField :label="t('backoffice.server.testItem')" for="srv-item" :hint="t('backoffice.server.testItemHint')">
         <AvInput id="srv-item" v-model="server.testItemId" placeholder="VNDP77EV202504291" autocomplete="off" />
       </AvField>
+      <table class="ids" data-test="id-rules">
+        <thead>
+          <tr>
+            <th>{{ t('backoffice.server.idValue') }}</th>
+            <th>{{ t('backoffice.server.idFormed') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in idRows" :key="r.label">
+            <th scope="row">{{ r.label }}</th>
+            <td>
+              <span class="ids__rule">{{ r.rule }}</span>
+              <span class="mono ids__value">{{ r.value }}</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
       <div>
         <AvButton variant="secondary" :loading="checking" :disabled="!server.baseUrl || !!baseUrlError" @click="check">{{ checking ? t('backoffice.server.checking') : t('backoffice.server.check') }}</AvButton>
       </div>
@@ -133,18 +148,36 @@ const tone = (st: Step['state']) => (st === 'ok' ? 'success' : st === 'fail' ? '
   font-family: var(--av-mono);
   font-size: 14px;
 }
-.suggest {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  background: #e5f6f2;
-  margin-top: -8px;
+.ids {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
 }
-.suggest__value {
-  flex: 1 1 260px;
-  font-size: 13px;
+.ids th,
+.ids td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 12px 8px 0;
+  border-top: 1px solid #e3e4e7;
+}
+.ids thead th {
+  border-top: 0;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #43454f;
+}
+.ids tbody th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ids__rule,
+.ids__value {
+  display: block;
+}
+.ids__value {
+  font-size: 12px;
+  color: #43454f;
   word-break: break-all;
 }
 .step {
