@@ -44,6 +44,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   headers?: Record<string, string>;
   timeoutMs?: number;
+  /** Antwort als Blob statt JSON oder Text, z. B. für Pakete und Bilder */
+  responseType?: 'blob';
 }
 
 export type HttpClient = ReturnType<typeof createHttpClient>;
@@ -72,11 +74,10 @@ export function createHttpClient(opts: HttpClientOptions) {
     try {
       const res = await fetch(url, { method, headers, body: payload, signal: ctrl.signal });
       const contentType = res.headers.get('content-type') ?? '';
-      const wantsBlob = (headers.Accept ?? '').startsWith('application/asset-administration-shell-package');
       const buf = await res.arrayBuffer();
       const elapsed = Math.round(performance.now() - started);
       let data: unknown = null;
-      if (wantsBlob && res.ok) data = new Blob([buf], { type: contentType });
+      if (ro.responseType === 'blob' && res.ok) data = new Blob([buf], { type: contentType });
       else if (buf.byteLength) {
         const text = new TextDecoder().decode(buf);
         data = contentType.includes('json') ? JSON.parse(text) : text;

@@ -1,4 +1,4 @@
-import { computed, type Ref } from 'vue';
+import { computed, onScopeDispose, ref, watch, type Ref } from 'vue';
 import { useQueries, useQuery } from '@tanstack/vue-query';
 import { createAasApi, type RawResponse } from '../api/aasApi';
 import { isNotFound } from '../domain/aasErrors';
@@ -74,9 +74,33 @@ export function useAsset(itemId: Ref<string>) {
     return 'ready';
   });
 
-  const thumbnailUrl = computed(() =>
-    api.value && shellQuery.data.value?.data.assetInformation?.defaultThumbnail ? api.value.thumbnailUrl(itemId.value) : undefined,
+  // Vorschaubild immer abfragen, sobald die Schale da ist: defaultThumbnail sagt nichts darüber,
+  // ob der Server wirklich ein Bild liefert (rc antwortet trotz Angabe mit 204).
+  const thumbnailQuery = useQuery({
+    queryKey: computed(() => ['thumbnail', api.value?.baseUrl, config.value.server.aasIdTemplate, itemId.value]),
+    queryFn: ({ signal }) => api.value!.thumbnail(itemId.value, signal),
+    enabled: computed(() => !!api.value && !!shellQuery.data.value),
+  });
+
+  const thumbnailUrl = ref<string>();
+  const releaseThumbnail = () => {
+    if (thumbnailUrl.value) URL.revokeObjectURL(thumbnailUrl.value);
+    thumbnailUrl.value = undefined;
+  };
+  watch(
+    () => thumbnailQuery.data.value,
+    (blob) => {
+      releaseThumbnail();
+      if (blob) thumbnailUrl.value = URL.createObjectURL(blob);
+    },
+    { immediate: true },
   );
+  onScopeDispose(releaseThumbnail);
+
+  const thumbnailState = computed<'loading' | 'image' | 'none'>(() => {
+    if (thumbnailUrl.value) return 'image';
+    return thumbnailQuery.isPending.value && !thumbnailQuery.isError.value ? 'loading' : 'none';
+  });
 
   return {
     config,
@@ -90,6 +114,7 @@ export function useAsset(itemId: Ref<string>) {
     descriptionQuery,
     online: computed(() => (descriptionQuery.isSuccess.value ? true : descriptionQuery.isError.value ? false : null)),
     thumbnailUrl,
+    thumbnailState,
   };
 }
 

@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n';
 import type { AasApi } from '../api/aasApi';
 import { notify } from './useNotify';
 
-/** Unterlagen als AASX laden und den Link teilen. */
+/** Unterlagen als AASX laden und die Asset-ID kopieren. */
 export function useAssetActions(api: Ref<AasApi | null>, itemId: Ref<string>) {
   const { t } = useI18n();
   const downloading = ref(false);
@@ -28,23 +28,15 @@ export function useAssetActions(api: Ref<AasApi | null>, itemId: Ref<string>) {
     }
   }
 
-  async function share(title: string) {
-    const url = `${location.origin}/${encodeURIComponent(itemId.value)}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title, url });
-        return;
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') return;
-      }
-    }
+  /** Kopiert die Asset-ID; ohne Zugriff auf die Zwischenablage erscheint sie als Meldung. */
+  async function copyAssetId(id: string) {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(id);
       notify(t('common.linkCopied'));
     } catch {
-      notify(url);
+      notify(id);
     }
   }
 
-  return { downloading, downloadAasx, share };
+  return { downloading, downloadAasx, copyAssetId };
 }

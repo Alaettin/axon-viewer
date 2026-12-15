@@ -1,9 +1,19 @@
 import { aasIdFor, base64Url, normalizeBaseUrl } from '@axon-viewer/shared';
 import type { AssetAdministrationShell, Submodel, SubmodelElement } from '../domain/aasTypes';
+import { isNotFound } from '../domain/aasErrors';
 import { createHttpClient, type RawResponse } from './httpClient';
 
 /** Axon Core antwortet je Aufruf in 3 bis 25 s, daher großzügig. */
 export const AAS_TIMEOUT_MS = 60_000;
+
+/**
+ * Antwort des Thumbnail-Aufrufs als Bild, sonst null. Axon Core antwortet auch bei
+ * angegebenem defaultThumbnail oft mit 204 ohne Inhalt; das ist kein Fehler, sondern kein Bild.
+ */
+export function asThumbnail(res: RawResponse<Blob | null>): Blob | null {
+  if (!res.bytes || !res.data) return null;
+  return res.contentType.toLowerCase().startsWith('image/') ? res.data : null;
+}
 
 export interface AasTarget {
   baseUrl: string;
@@ -30,11 +40,25 @@ export function createAasApi(target: AasTarget) {
     elementPath,
     element: (submodelId: string, idShortPath: string, signal?: AbortSignal) =>
       http.raw<SubmodelElement>('GET', elementPath(submodelId, idShortPath), undefined, { signal }),
-    thumbnailUrl: (itemId: string) => `${baseUrl}${shellPath(itemId)}/asset-information/thumbnail`,
+    /** Vorschaubild der Schale; null, wenn der Server keins liefert. */
+    thumbnail: async (itemId: string, signal?: AbortSignal): Promise<Blob | null> => {
+      try {
+        const res = await http.raw<Blob | null>('GET', `${shellPath(itemId)}/asset-information/thumbnail`, undefined, {
+          signal,
+          headers: { Accept: 'image/*' },
+          responseType: 'blob',
+        });
+        return asThumbnail(res);
+      } catch (e) {
+        if (isNotFound(e)) return null;
+        throw e;
+      }
+    },
     /** Vollständiges Paket mit allen Dateien. */
     aasx: (itemId: string) =>
       http.raw<Blob>('GET', `/serialization?aasIds=${base64Url(aasIdFor(target.aasIdTemplate, itemId))}`, undefined, {
         headers: { Accept: 'application/asset-administration-shell-package+xml' },
+        responseType: 'blob',
         timeoutMs: 120_000,
       }),
     submodelUrl: (submodelId: string) => `${baseUrl}${submodelPath(submodelId)}`,

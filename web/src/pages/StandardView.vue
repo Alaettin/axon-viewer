@@ -14,6 +14,8 @@ import LifecycleTile from '../components/standard/LifecycleTile.vue';
 import ContactTile from '../components/standard/ContactTile.vue';
 import StructureTile from '../components/standard/StructureTile.vue';
 import OtherTile from '../components/standard/OtherTile.vue';
+import IdLinkQr from '../components/standard/IdLinkQr.vue';
+import ProductPlaceholder from '../components/standard/ProductPlaceholder.vue';
 import keyvisual from '../assets/ds/keyvisual.svg';
 import { useAsset } from '../composables/useAsset';
 import { useAssetActions } from '../composables/useAssetActions';
@@ -26,8 +28,8 @@ const { t, locale } = useI18n();
 const mobile = useIsMobile();
 const itemId = computed(() => String(route.params.itemId ?? ''));
 const asset = useAsset(itemId);
-const { config, state, shell, submodels, progress, api, thumbnailUrl } = asset;
-const { downloading, downloadAasx, share } = useAssetActions(api, itemId);
+const { config, state, shell, submodels, progress, api, thumbnailUrl, thumbnailState } = asset;
+const { downloading, downloadAasx, copyAssetId } = useAssetActions(api, itemId);
 
 const model = computed(() =>
   shell.value
@@ -83,6 +85,8 @@ const tiles = computed<{ desktop: TileDef[]; mobile: TileDef[] }>(() => {
 
 const heroLine = computed(() => [model.value?.hero.manufacturer, model.value?.hero.family].filter(Boolean).join(' · '));
 const mobileKpis = computed(() => (model.value?.kpis ?? []).filter((k) => k.key !== 'co2').slice(0, 2));
+const copyText = computed(() => model.value?.hero.assetId ?? model.value?.hero.productLink ?? '');
+const pictureLabel = computed(() => t(thumbnailState.value === 'loading' ? 'standard.pictureLoading' : 'standard.picture'));
 const showKeyvisual = computed(() => !config.value.branding.logo);
 const errorDetail = computed(() => (asset.shellQuery.error.value as Error | null)?.message ?? '');
 </script>
@@ -117,17 +121,20 @@ const errorDetail = computed(() => (asset.shellQuery.error.value as Error | null
             </div>
             <div class="hero__actions">
               <AvButton size="lg" :loading="downloading" @click="downloadAasx">{{ downloading ? t('standard.downloading') : t('standard.download') }}</AvButton>
-              <AvButton variant="outline" size="lg" @click="share(model.hero.designation)">{{ t('common.share') }}</AvButton>
             </div>
           </div>
           <div class="hero__media">
             <div class="hero__picture">
               <img v-if="model.hero.thumbnailUrl && !imageFailed" :src="model.hero.thumbnailUrl" :alt="model.hero.designation" @error="imageFailed = true" />
-              <span v-else>{{ t('standard.picture') }}</span>
+              <ProductPlaceholder v-else :loading="thumbnailState === 'loading'" :label="pictureLabel" />
             </div>
             <div v-if="model.hero.productLink" class="hero__link">
-              <span class="eyebrow hero__link-eyebrow">{{ t('standard.productLink') }}</span>
-              <a class="mono hero__link-value" :href="model.hero.productLink" target="_blank" rel="noopener">{{ model.hero.productLink }}</a>
+              <IdLinkQr class="hero__qr" :value="model.hero.productLink" :kind="model.hero.assetKind" :label="t('standard.copyAssetId')" @copy="copyAssetId(copyText)" />
+              <div class="hero__link-text">
+                <span class="eyebrow hero__link-eyebrow">{{ t('standard.productLink') }}</span>
+                <a class="mono hero__link-value" :href="model.hero.productLink" target="_blank" rel="noopener">{{ model.hero.productLink }}</a>
+                <span class="hero__link-hint">{{ t('standard.clickToCopy') }}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -145,7 +152,15 @@ const errorDetail = computed(() => (asset.shellQuery.error.value as Error | null
         </div>
         <div class="hero__picture">
           <img v-if="model.hero.thumbnailUrl && !imageFailed" :src="model.hero.thumbnailUrl" :alt="model.hero.designation" @error="imageFailed = true" />
-          <span v-else>{{ t('standard.picture') }}</span>
+          <ProductPlaceholder v-else :loading="thumbnailState === 'loading'" :label="pictureLabel" />
+        </div>
+        <div v-if="model.hero.productLink" class="mhero__link">
+          <IdLinkQr class="mhero__qr" :value="model.hero.productLink" :kind="model.hero.assetKind" :label="t('standard.copyAssetId')" @copy="copyAssetId(copyText)" />
+          <div class="mhero__link-text">
+            <span class="eyebrow hero__link-eyebrow">{{ t('standard.productLink') }}</span>
+            <span class="mono mhero__link-value">{{ model.hero.productLink }}</span>
+            <span class="mhero__hint">{{ t('standard.tapToCopy') }}</span>
+          </div>
         </div>
       </section>
 
@@ -183,7 +198,6 @@ const errorDetail = computed(() => (asset.shellQuery.error.value as Error | null
 
       <div v-if="mobile" class="mbar">
         <AvButton size="md" :loading="downloading" class="mbar__main" @click="downloadAasx">{{ downloading ? t('standard.downloading') : t('standard.download') }}</AvButton>
-        <AvButton variant="outline" size="md" @click="share(model.hero.designation)">{{ t('common.share') }}</AvButton>
       </div>
     </template>
 
@@ -299,17 +313,34 @@ const errorDetail = computed(() => (asset.shellQuery.error.value as Error | null
   height: 100%;
   object-fit: contain;
 }
+.hero__media:has(.hero__link) {
+  margin-bottom: 48px;
+}
 .hero__link {
   position: absolute;
   left: -32px;
-  bottom: 32px;
+  bottom: -48px;
   background: #ffffff;
   box-shadow: 0 6px 20px rgba(27, 29, 38, 0.09);
-  padding: 18px 20px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: 420px;
+}
+.hero__link-text {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: 320px;
+  min-width: 0;
+}
+.hero__link-hint {
+  font-size: 12px;
+  color: #6b6e78;
+}
+.hero__qr {
+  flex: 0 0 120px;
+  width: 120px;
 }
 .hero__link-eyebrow {
   color: var(--av-hero);
@@ -326,6 +357,34 @@ const errorDetail = computed(() => (asset.shellQuery.error.value as Error | null
 }
 
 /* Hero Mobil */
+.mhero__link {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: #ffffff;
+  box-shadow: 0 6px 20px rgba(27, 29, 38, 0.09);
+  padding: 14px;
+}
+.mhero__qr {
+  flex: 0 0 112px;
+  width: 112px;
+}
+.mhero__link-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.mhero__link-value {
+  font-size: 12px;
+  color: #1b1d26;
+  word-break: break-all;
+}
+.mhero__hint {
+  font-size: 12px;
+  color: #6b6e78;
+}
+
 .mhero {
   background: #ffffff;
   padding: 28px 20px 24px;

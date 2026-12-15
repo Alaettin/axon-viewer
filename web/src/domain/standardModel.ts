@@ -68,6 +68,10 @@ export interface StandardModel {
     designation: string;
     serial: string;
     productLink?: string;
+    /** globalAssetId der Schale, wird beim Klick auf den QR-Code kopiert */
+    assetId?: string;
+    /** Instance oder Type, steuert die Ecke des ID-Link-Rahmens */
+    assetKind?: string;
     thumbnailUrl?: string;
   };
   kpis: Kpi[];
@@ -317,7 +321,16 @@ export function buildStandardModel(shell: AssetAdministrationShell, submodels: S
   const productLink = uri && isAbsoluteUrl(uri) && !/\s/.test(uri) ? uri : shell.assetInformation.globalAssetId;
 
   const model: StandardModel = {
-    hero: { manufacturer, family, designation, serial, productLink, thumbnailUrl: ctx.thumbnailUrl },
+    hero: {
+      manufacturer,
+      family,
+      designation,
+      serial,
+      productLink,
+      assetId: shell.assetInformation.globalAssetId,
+      assetKind: shell.assetInformation.assetKind,
+      thumbnailUrl: ctx.thumbnailUrl,
+    },
     kpis: [],
     others: [],
   };

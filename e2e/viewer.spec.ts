@@ -52,6 +52,32 @@ test('Standard-Ansicht zeigt Hersteller, Seriennummer und Dokumente', async ({ p
   await expect(page.locator('.kpi')).toContainText(['Dokumente']);
 });
 
+test('Produkt-Link als ID-Link-QR: kein Teilen mehr, Klick kopiert die Asset-ID', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto(`/${ITEM}`);
+  const qr = page.locator('.hero__link').getByRole('button', { name: 'Asset-ID kopieren' });
+  await expect(qr).toBeVisible();
+  await expect(qr).toHaveAttribute('data-corner', 'filled');
+  await expect(page.getByRole('button', { name: 'Teilen' })).toHaveCount(0);
+  await qr.click();
+  await expect(page.getByText('Link kopiert')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://viewer-rc.test.dti.neoception.dev/at/VNDP77EV202504291');
+  // rc liefert für dieses Asset 204 auf den Thumbnail-Aufruf, also Platzhalter
+  await expect(page.locator('.hero__picture [data-test="product-placeholder"]')).toHaveAttribute('aria-label', 'Kein Produktbild verfügbar', { timeout: 60_000 });
+});
+
+test('mobil steht der QR unter dem Bild und die Fußleiste hat nur noch einen Knopf', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/${ITEM}`);
+  const picture = page.locator('.mhero .hero__picture');
+  const qr = page.locator('.mhero__link').getByRole('button', { name: 'Asset-ID kopieren' });
+  await expect(qr).toBeVisible();
+  const p = (await picture.boundingBox())!;
+  const q = (await qr.boundingBox())!;
+  expect(q.y).toBeGreaterThanOrEqual(p.y + p.height);
+  await expect(page.locator('.mbar button')).toHaveCount(1);
+});
+
 test('Experten-Ansicht zeigt Baum, Details und die echte Antwort der Instanz', async ({ page }) => {
   await page.goto(`/${ITEM}/experte`);
   await expect(page.locator('.tree .row').first()).toBeVisible();

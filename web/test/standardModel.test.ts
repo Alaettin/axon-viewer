@@ -22,6 +22,11 @@ describe('Standard-Ansicht aus echten Daten (rc, VNDP77EV202504291)', () => {
     expect(m.hero.productLink).toBe('https://viewer-rc.test.dti.neoception.dev/at/VNDP77EV202504291');
   });
 
+  it('gibt Asset-ID und assetKind für den ID-Link-Rahmen weiter', () => {
+    expect(m.hero.assetId).toBe('https://viewer-rc.test.dti.neoception.dev/at/VNDP77EV202504291');
+    expect(m.hero.assetKind).toBe('Instance');
+  });
+
   it('lässt URLs als Kennzeichnungsnamen weg', () => {
     const markings = m.nameplate?.fields.find((f) => f.key === 'markings')?.value ?? '';
     expect(markings).toContain('CE marking');
