@@ -1,4 +1,4 @@
-import { aasIdFor, base64Url, normalizeBaseUrl } from '@axon-viewer/shared';
+import { aasIdFor, base64Url, normalizeBaseUrl, resolveAasIdTemplate } from '@axon-viewer/shared';
 import type { AssetAdministrationShell, Submodel, SubmodelElement } from '../domain/aasTypes';
 import { isNotFound } from '../domain/aasErrors';
 import { createHttpClient, type RawResponse } from './httpClient';
@@ -17,6 +17,7 @@ export function asThumbnail(res: RawResponse<Blob | null>): Blob | null {
 
 export interface AasTarget {
   baseUrl: string;
+  /** Leer: eigene Adresse des Viewers, siehe resolveAasIdTemplate. */
   aasIdTemplate: string;
 }
 
@@ -26,11 +27,13 @@ export function createAasApi(target: AasTarget) {
   const http = createHttpClient({ baseUrl, timeoutMs: AAS_TIMEOUT_MS });
   const submodelPath = (submodelId: string) => `/submodels/${base64Url(submodelId)}`;
   const elementPath = (submodelId: string, idShortPath: string) => `${submodelPath(submodelId)}/submodel-elements/${encodeURIComponent(idShortPath)}`;
-  const shellPath = (itemId: string) => `/shells/${base64Url(aasIdFor(target.aasIdTemplate, itemId))}`;
+  const template = resolveAasIdTemplate(target.aasIdTemplate, globalThis.location?.origin ?? '');
+  const shellId = (itemId: string) => aasIdFor(template, itemId);
+  const shellPath = (itemId: string) => `/shells/${base64Url(shellId(itemId))}`;
 
   return {
     baseUrl,
-    shellId: (itemId: string) => aasIdFor(target.aasIdTemplate, itemId),
+    shellId,
     shellPath,
     description: (signal?: AbortSignal) => http.raw<{ profiles?: unknown[] }>('GET', '/description', undefined, { signal, timeoutMs: 15_000 }),
     shell: (itemId: string, signal?: AbortSignal) => http.raw<AssetAdministrationShell>('GET', shellPath(itemId), undefined, { signal }),
@@ -56,7 +59,7 @@ export function createAasApi(target: AasTarget) {
     },
     /** Vollständiges Paket mit allen Dateien. */
     aasx: (itemId: string) =>
-      http.raw<Blob>('GET', `/serialization?aasIds=${base64Url(aasIdFor(target.aasIdTemplate, itemId))}`, undefined, {
+      http.raw<Blob>('GET', `/serialization?aasIds=${base64Url(shellId(itemId))}`, undefined, {
         headers: { Accept: 'application/asset-administration-shell-package+xml' },
         responseType: 'blob',
         timeoutMs: 120_000,

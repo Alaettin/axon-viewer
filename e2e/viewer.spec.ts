@@ -52,6 +52,14 @@ test('Standard-Ansicht zeigt Hersteller, Seriennummer und Dokumente', async ({ p
   await expect(page.locator('.kpi')).toContainText(['Dokumente']);
 });
 
+test('Adressen des alten Viewers (/at/ und /aas?itemId=) führen auf das Produkt', async ({ page }) => {
+  for (const path of [`/at/${ITEM}`, `/aas?itemId=${ITEM}`]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(new RegExp(`/${ITEM}$`));
+    await expect(page.locator('.hero__serial-value')).toHaveText(ITEM);
+  }
+});
+
 test('QR-Code allein unten links im Produktbild, Klick kopiert die Asset-ID', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto(`/${ITEM}`);

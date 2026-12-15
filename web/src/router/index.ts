@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router';
+import { createRouter, createWebHistory, type RouteLocationNormalized, type RouteRecordRaw } from 'vue-router';
 import type { AuthStore } from '../di/authStore';
 import { queryClient } from '../plugins/query';
 import { ensurePublicConfig } from '../composables/usePublicConfig';
@@ -15,6 +15,25 @@ export const ROUTES = {
   content: 'bo-content',
   footer: 'bo-footer',
 } as const;
+
+/**
+ * Pfade des alten Viewers. Axon Core bildet Schalenkennung (/aas?itemId=) und Asset-ID (/at/)
+ * aus der Viewer-Adresse, und diese Adressen stehen auf vorhandenen QR-Codes. Löst dieser Viewer
+ * den alten ab, müssen sie weiter auf das Produkt führen.
+ */
+export const legacyRoutes: RouteRecordRaw[] = [
+  {
+    path: '/at/:itemId',
+    redirect: (to) => ({ name: ROUTES.standard, params: { itemId: to.params.itemId }, query: to.query }),
+  },
+  {
+    path: '/aas',
+    redirect: (to) => {
+      const { itemId, ...rest } = to.query;
+      return typeof itemId === 'string' && itemId ? { name: ROUTES.standard, params: { itemId }, query: rest } : { path: '/' };
+    },
+  },
+];
 
 async function viewsEnabled() {
   try {
@@ -45,6 +64,7 @@ export function createAppRouter(auth: AuthStore) {
         ],
       },
       { path: '/backoffice/login', name: ROUTES.login, component: () => import('../pages/backoffice/LoginPage.vue') },
+      ...legacyRoutes,
       {
         path: '/:itemId',
         name: ROUTES.standard,

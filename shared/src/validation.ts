@@ -8,10 +8,12 @@ import { ITEM_ID_PLACEHOLDER, isValidHttpUrl } from './aasId';
 export function publishProblems(cfg: ViewerConfig): string[] {
   const out: string[] = [];
   if (!isValidHttpUrl(cfg.server.baseUrl)) out.push('Base URL fehlt oder ist keine http(s)-Adresse.');
-  if (!cfg.server.aasIdTemplate.includes(ITEM_ID_PLACEHOLDER)) {
-    out.push(`Die AAS-ID-Vorlage muss ${ITEM_ID_PLACEHOLDER} enthalten.`);
-  } else if (!isValidHttpUrl(cfg.server.aasIdTemplate.replace(ITEM_ID_PLACEHOLDER, 'x'))) {
-    out.push('Die AAS-ID-Vorlage ist keine http(s)-Adresse.');
+  // Leer ist erlaubt: dann gilt die eigene Adresse des Viewers (resolveAasIdTemplate).
+  const tpl = cfg.server.aasIdTemplate.trim();
+  if (tpl && !tpl.includes(ITEM_ID_PLACEHOLDER)) {
+    out.push(`Die Viewer-Adresse muss ${ITEM_ID_PLACEHOLDER} enthalten.`);
+  } else if (tpl && !isValidHttpUrl(tpl.replace(ITEM_ID_PLACEHOLDER, 'x'))) {
+    out.push('Die Viewer-Adresse ist keine http(s)-Adresse.');
   }
   return out;
 }

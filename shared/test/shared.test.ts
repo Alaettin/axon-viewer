@@ -7,6 +7,8 @@ import {
   defaultConfig,
   onColor,
   isBuiltinPreset,
+  publishProblems,
+  resolveAasIdTemplate,
   suggestAasIdTemplate,
   textIn,
   viewerConfigSchema,
@@ -37,6 +39,22 @@ describe('Schalenkennung', () => {
       'https://viewer-rc.test.dti.neoception.dev/aas?itemId={itemId}',
     );
     expect(suggestAasIdTemplate('kein url')).toBeNull();
+  });
+
+  it('nimmt bei leerer Vorlage die eigene Adresse des Viewers', () => {
+    expect(resolveAasIdTemplate('', 'https://viewer-rc.test.dti.neoception.dev/')).toBe(
+      'https://viewer-rc.test.dti.neoception.dev/aas?itemId={itemId}',
+    );
+    expect(resolveAasIdTemplate('  ', 'http://localhost:3240')).toBe('http://localhost:3240/aas?itemId={itemId}');
+    expect(resolveAasIdTemplate('https://v.example/x?id={itemId}', 'http://localhost:3240')).toBe('https://v.example/x?id={itemId}');
+  });
+
+  it('veröffentlicht mit leerer Vorlage, nicht mit einer ohne Platzhalter', () => {
+    const cfg = defaultConfig();
+    cfg.server.baseUrl = 'https://rc.test.dti.neoception.dev/';
+    expect(publishProblems(cfg)).toEqual([]);
+    cfg.server.aasIdTemplate = 'https://v.example/aas';
+    expect(publishProblems(cfg)).toHaveLength(1);
   });
 });
 

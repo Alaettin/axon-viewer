@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ITEM_ID_PLACEHOLDER, isValidHttpUrl, suggestAasIdTemplate } from '@axon-viewer/shared';
+import { ITEM_ID_PLACEHOLDER, isValidHttpUrl, resolveAasIdTemplate, suggestAasIdTemplate } from '@axon-viewer/shared';
 import BoPageHead from '../../components/backoffice/BoPageHead.vue';
 import AvField from '../../components/ds/AvField.vue';
 import AvInput from '../../components/ds/AvInput.vue';
@@ -24,6 +24,7 @@ const templateError = computed(() => {
   return null;
 });
 const suggestion = computed(() => (isValidHttpUrl(server.value.baseUrl) ? suggestAasIdTemplate(server.value.baseUrl) : null));
+const ownTemplate = resolveAasIdTemplate('', location.origin);
 const viewerExample = computed(() => (server.value.testItemId ? `${location.origin}/${encodeURIComponent(server.value.testItemId)}` : null));
 
 interface Step {
@@ -51,7 +52,7 @@ async function check() {
     s[0] = { ...s[0]!, state: 'fail', detail: describe(e) };
   }
   steps.value = [...s];
-  if (!server.value.testItemId || templateError.value || !server.value.aasIdTemplate) {
+  if (!server.value.testItemId || templateError.value) {
     s[1] = { ...s[1]!, state: 'skipped', detail: t('backoffice.server.stepSkipped') };
   } else {
     try {
@@ -76,8 +77,8 @@ const tone = (st: Step['state']) => (st === 'ok' ? 'success' : st === 'fail' ? '
       <AvField :label="t('backoffice.server.baseUrl')" for="srv-base" :hint="t('backoffice.server.baseUrlHint')" :error="baseUrlError">
         <AvInput id="srv-base" v-model="server.baseUrl" placeholder="https://rc.test.dti.neoception.dev/" :invalid="!!baseUrlError" autocomplete="off" />
       </AvField>
-      <AvField :label="t('backoffice.server.template')" for="srv-template" :hint="t('backoffice.server.templateHint', { placeholder: ITEM_ID_PLACEHOLDER })" :error="templateError">
-        <AvInput id="srv-template" v-model="server.aasIdTemplate" class="mono-input" :placeholder="suggestion ?? 'https://viewer-…/aas?itemId={itemId}'" :invalid="!!templateError" autocomplete="off" />
+      <AvField :label="t('backoffice.server.template')" for="srv-template" :hint="t('backoffice.server.templateHint', { placeholder: ITEM_ID_PLACEHOLDER, own: ownTemplate })" :error="templateError">
+        <AvInput id="srv-template" v-model="server.aasIdTemplate" class="mono-input" :placeholder="ownTemplate" :invalid="!!templateError" autocomplete="off" />
       </AvField>
       <div v-if="suggestion && suggestion !== server.aasIdTemplate" class="suggest">
         <span class="mono suggest__value">{{ suggestion }}</span>

@@ -14,7 +14,7 @@ export function useTestAsset() {
 
   async function load() {
     const s = server.value;
-    if (!s.baseUrl || !s.aasIdTemplate || !s.testItemId) {
+    if (!s.baseUrl || !s.testItemId) {
       error.value = 'missing';
       return;
     }

@@ -5,6 +5,15 @@ export function aasIdFor(template: string, itemId: string): string {
   return template.split(ITEM_ID_PLACEHOLDER).join(encodeURIComponent(itemId));
 }
 
+/**
+ * Wirksame Vorlage der Schalenkennung. Leer heißt: dieser Viewer läuft unter der Adresse, aus der
+ * Axon Core die Kennungen bildet (Ablösung des alten Viewers), also die eigene Herkunft.
+ */
+export function resolveAasIdTemplate(template: string, origin: string): string {
+  const t = template.trim();
+  return t || `${origin.replace(/\/+$/, '')}/aas?itemId=${ITEM_ID_PLACEHOLDER}`;
+}
+
 /** base64url ohne Auffüllzeichen, wie die AAS-API Kennungen im Pfad erwartet. */
 export function base64Url(text: string): string {
   const bytes = new TextEncoder().encode(text);
