@@ -9,6 +9,8 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': 'http://localhost:3240',
+      '/v1': 'http://localhost:3240',
+      '/swagger': 'http://localhost:3240',
     },
   },
   build: {

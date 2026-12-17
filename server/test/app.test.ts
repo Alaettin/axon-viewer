@@ -249,3 +249,67 @@ describe('Banner und ältere Daten', () => {
     expect(cfg.views).toEqual({ business: true, expert: true, dpp: false, default: 'business', loading: 'eager', layouts: { tiles: true, list: true, default: 'list' } });
   });
 });
+
+describe('DPP-API (EN 18222) und Swagger', () => {
+  const passId = 'https://viewer.example.org/dpp?itemId=4711';
+
+  it('dokumentiert unter /swagger/json genau die drei Pflichtaufrufe', async () => {
+    const res = await app.inject({ method: 'GET', url: '/swagger/json' });
+    expect(res.statusCode).toBe(200);
+    const doc = res.json<{ paths: Record<string, Record<string, { operationId: string }>> }>();
+    const ops = Object.entries(doc.paths).flatMap(([path, methods]) =>
+      Object.entries(methods).map(([m, op]) => `${m.toUpperCase()} ${path} ${op.operationId}`),
+    );
+    expect(ops.sort()).toEqual([
+      'GET /v1/dpps/{dppId} ReadDPPById',
+      'GET /v1/dppsByProductId/{productId} ReadDPPByProductId',
+      'POST /v1/dppsByProductIds ReadDPPIdsByProductIds',
+    ]);
+  });
+
+  it('liefert die Swagger-Seite unter /swagger', async () => {
+    const res = await app.inject({ method: 'GET', url: '/swagger/' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('text/html');
+  });
+
+  it('antwortet auf ReadDPPById mit percent-kodierter Pass-ID mit 501 und Result-Objekt', async () => {
+    const res = await app.inject({ method: 'GET', url: `/v1/dpps/${encodeURIComponent(passId)}` });
+    expect(res.statusCode).toBe(501);
+    const body = res.json<{ messages: { code: string; text: string; messageType: string }[] }>();
+    expect(body.messages[0]).toMatchObject({ messageType: 'Error', code: 'ServerNotImplemented' });
+    expect(body.messages[0]!.text).toContain('ReadDPPById');
+  });
+
+  it('antwortet auf ReadDPPByProductId mit 501', async () => {
+    const res = await app.inject({ method: 'GET', url: `/v1/dppsByProductId/${encodeURIComponent('https://viewer.example.org/4711')}` });
+    expect(res.statusCode).toBe(501);
+    expect(res.json<{ messages: { text: string }[] }>().messages[0]!.text).toContain('ReadDPPByProductId');
+  });
+
+  it('antwortet auf ReadDPPIdsByProductIds mit 501, auf leere Menge mit 400 und Result-Objekt', async () => {
+    const ok = await app.inject({ method: 'POST', url: '/v1/dppsByProductIds', payload: ['https://viewer.example.org/4711'] });
+    expect(ok.statusCode).toBe(501);
+    for (const payload of [[], { productId: 'x' }]) {
+      const bad = await app.inject({ method: 'POST', url: '/v1/dppsByProductIds', payload });
+      expect(bad.statusCode).toBe(400);
+      expect(bad.json<{ messages: { code: string }[] }>().messages[0]!.code).toBe('ClientErrorBadRequest');
+    }
+    const empty = await app.inject({ method: 'POST', url: '/v1/dppsByProductIds', headers: { 'content-type': 'application/json' } });
+    expect(empty.statusCode).toBe(400);
+  });
+
+  it('gibt unbekannte /v1-Pfade nicht an die Single-Page-App', async () => {
+    const dist = join(dir, 'kein-frontend');
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(join(dist, 'index.html'), '<!doctype html><title>spa</title>');
+    const withSpa = await buildApp({ env: env(dir) });
+    try {
+      expect((await withSpa.inject({ method: 'GET', url: '/v1/unbekannt' })).statusCode).toBe(404);
+      expect((await withSpa.inject({ method: 'GET', url: '/4711' })).body).toContain('spa');
+    } finally {
+      await withSpa.close();
+    }
+  });
+});

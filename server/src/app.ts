@@ -5,7 +5,10 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import fastifyJwt from '@fastify/jwt';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
+import fastifySwagger from '@fastify/swagger';
+import fastifySwaggerUi from '@fastify/swagger-ui';
 import { customPresetSchema, isBuiltinPreset, presetInputSchema, publishProblems, viewerConfigSchema, type ConfigDocument } from '@axon-viewer/shared';
+import { dppApi } from './dppApi';
 import { createFontCatalog, googleFontSource, type FontSource } from './fonts';
 import type { Env } from './env';
 import { ConfigStore } from './store';
@@ -50,6 +53,16 @@ export async function buildApp({ env, logger = false, fontSource = googleFontSou
 
   await app.register(fastifyJwt, { secret: env.jwtSecret, sign: { expiresIn: TOKEN_TTL } });
   await app.register(fastifyMultipart, { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } });
+
+  // OpenAPI nur für die DPP-API (EN 18222); Routen ohne Tag, also /api/*, bleiben draußen
+  await app.register(fastifySwagger, {
+    openapi: {
+      info: { title: 'DPP API (EN 18222)', version: '1.0.0', description: 'Mandatory read methods of EN 18222:2026, clause 4.1. Placeholders: every call returns 501 ServerNotImplemented.' },
+    },
+    hideUntagged: true,
+  });
+  await app.register(fastifySwaggerUi, { routePrefix: '/swagger' });
+  await app.register(dppApi);
 
   const requireAdmin = async (req: FastifyRequest, reply: FastifyReply) => {
     try {
@@ -181,7 +194,7 @@ export async function buildApp({ env, logger = false, fontSource = googleFontSou
     // wildcard: true liest Dateien bei jedem Aufruf; nach einem neuen Build sind neue Chunks ohne Neustart da
     await app.register(fastifyStatic, { root: env.webDist, wildcard: true });
     app.setNotFoundHandler((req, reply) => {
-      if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html');
+      if (req.method === 'GET' && !req.url.startsWith('/api/') && !req.url.startsWith('/v1/')) return reply.sendFile('index.html');
       return reply.code(404).send({ error: 'Nicht gefunden' });
     });
   }
