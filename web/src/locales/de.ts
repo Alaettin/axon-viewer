@@ -452,6 +452,8 @@ export default {
       columnTitle: 'Überschrift',
       linkText: 'Linktext',
       url: 'Adresse (https://, mailto: oder tel:)',
+      perLanguage: 'Adresse je Sprache (Deutsch und Englisch getrennt)',
+      urlIn: 'Adresse auf {lang}',
       addLink: 'Link hinzufügen',
       removeLink: 'Link entfernen',
       noColumns: 'Keine Linkspalten.',

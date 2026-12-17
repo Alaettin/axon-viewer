@@ -199,7 +199,15 @@ export const tilesSchema = z.object({
   carbon: z.array(z.string().min(1).max(500)).max(20),
 });
 
-export const footerLinkSchema = z.object({ label: i18nTextSchema, url: linkUrl });
+/**
+ * Link der Fußzeile: eine gemeinsame Adresse (`url`) oder, mit `urls`, eine je Sprache.
+ * `urls: null` heißt gleiche Adresse für Deutsch und Englisch; ältere Konfigurationen haben das Feld nicht.
+ */
+export const footerLinkSchema = z.object({
+  label: i18nTextSchema,
+  url: linkUrl,
+  urls: z.object({ en: linkUrl.default(''), de: linkUrl.default('') }).nullable().default(null),
+});
 
 export const SOCIAL_NETWORKS = ['linkedin', 'youtube', 'x', 'instagram', 'facebook', 'xing'] as const;
 
@@ -397,6 +405,13 @@ export function textIn(t: I18nText | undefined, locale: string): string {
   if (!t) return '';
   const lang = locale.slice(0, 2).toLowerCase() === 'de' ? 'de' : 'en';
   return (t[lang] || t.en || t.de || '').trim();
+}
+
+/** Adresse eines Fußzeilen-Links in der Sprache: je Sprache gewählt, dann Englisch, dann Deutsch; sonst die gemeinsame. */
+export function linkUrlIn(link: FooterLink, locale: string): string {
+  if (!link.urls) return link.url.trim();
+  const lang = locale.slice(0, 2).toLowerCase() === 'de' ? 'de' : 'en';
+  return (link.urls[lang] || link.urls.en || link.urls.de || '').trim();
 }
 
 /** Ob der Entwurf von der veröffentlichten Fassung abweicht. */

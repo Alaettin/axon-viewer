@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   PRESETS,
+  linkUrlIn,
+  type FooterLink,
   base64Url,
   contrastRatio,
   defaultConfig,
@@ -192,12 +194,47 @@ describe('Migration älterer Konfigurationen', () => {
   });
 });
 
+describe('Fußzeilen-Links je Sprache', () => {
+  const link = (over: Partial<FooterLink>): FooterLink => ({ label: { en: '', de: '' }, url: 'https://example.com/all', urls: null, ...over });
+
+  it('ältere Konfiguration ohne urls gilt als gemeinsame Adresse', () => {
+    const raw = JSON.parse(JSON.stringify(defaultConfig()));
+    raw.footer.legal = [{ label: { en: 'Imprint', de: 'Impressum' }, url: 'https://example.com/imprint' }];
+    const parsed = viewerConfigSchema.parse(raw);
+    expect(parsed.footer.legal[0]!.urls).toBeNull();
+    expect(linkUrlIn(parsed.footer.legal[0]!, 'de')).toBe('https://example.com/imprint');
+  });
+
+  it('gemeinsame Adresse gilt in beiden Sprachen', () => {
+    expect(linkUrlIn(link({}), 'de-DE')).toBe('https://example.com/all');
+    expect(linkUrlIn(link({}), 'en')).toBe('https://example.com/all');
+  });
+
+  it('je Sprache: gewählte Sprache, sonst Englisch, sonst Deutsch; die gemeinsame zählt dann nicht', () => {
+    const both = link({ urls: { en: 'https://example.com/en', de: 'https://example.com/de' } });
+    expect(linkUrlIn(both, 'de')).toBe('https://example.com/de');
+    expect(linkUrlIn(both, 'en')).toBe('https://example.com/en');
+    expect(linkUrlIn(both, 'fr')).toBe('https://example.com/en');
+    expect(linkUrlIn(link({ urls: { en: 'https://example.com/en', de: '' } }), 'de')).toBe('https://example.com/en');
+    expect(linkUrlIn(link({ urls: { en: '', de: 'https://example.com/de' } }), 'en')).toBe('https://example.com/de');
+    expect(linkUrlIn(link({ urls: { en: '', de: '' } }), 'de')).toBe('');
+  });
+});
+
 describe('Eingaben, die in URLs oder Links landen', () => {
   it('lässt keinen javascript:-Link in die Fußzeile', () => {
     const cfg = defaultConfig();
-    cfg.footer.legal = [{ label: { en: 'Imprint', de: '' }, url: 'javascript:alert(1)' }];
+    cfg.footer.legal = [{ label: { en: 'Imprint', de: '' }, url: 'javascript:alert(1)', urls: null }];
     expect(viewerConfigSchema.safeParse(cfg).success).toBe(false);
-    cfg.footer.legal = [{ label: { en: 'Imprint', de: '' }, url: 'https://example.com/imprint' }];
+    cfg.footer.legal = [{ label: { en: 'Imprint', de: '' }, url: 'https://example.com/imprint', urls: null }];
+    expect(viewerConfigSchema.safeParse(cfg).success).toBe(true);
+  });
+
+  it('prüft auch Adressen je Sprache auf javascript:', () => {
+    const cfg = defaultConfig();
+    cfg.footer.legal = [{ label: { en: 'Imprint', de: '' }, url: '', urls: { en: 'https://example.com/en', de: 'javascript:alert(1)' } }];
+    expect(viewerConfigSchema.safeParse(cfg).success).toBe(false);
+    cfg.footer.legal[0]!.urls!.de = 'https://example.com/de';
     expect(viewerConfigSchema.safeParse(cfg).success).toBe(true);
   });
 

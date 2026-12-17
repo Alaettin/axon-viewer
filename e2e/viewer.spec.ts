@@ -249,6 +249,40 @@ test('Fußzeile einschalten und Banner ausschalten wirkt im Viewer', async ({ pa
   await expect(page.locator('[data-test=banner]')).toHaveCount(0);
 });
 
+test('Rechtliches: gleiche Adresse für beide Sprachen oder je Sprache eine eigene', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/fusszeile');
+  const legal = page.locator('[data-test=legal-link]');
+  const before = await legal.count();
+  await page.locator('.bo-card', { hasText: 'Rechtliches' }).getByRole('button', { name: 'Link hinzufügen' }).click();
+  const imprint = legal.nth(before);
+  await imprint.locator('input').nth(0).fill('Imprint');
+  await imprint.locator('input').nth(1).fill('Impressum');
+  await imprint.locator('[data-test=link-url]').fill('https://example.com/impressum');
+  // Umschalten übernimmt die gemeinsame Adresse in beide Sprachen
+  await imprint.locator('[data-test=link-per-language]').check();
+  await expect(imprint.locator('[data-test=link-url-de]')).toHaveValue('https://example.com/impressum');
+  await expect(imprint.locator('[data-test=link-url-en]')).toHaveValue('https://example.com/impressum');
+  const saved = savedWith(page, 'https://example.com/en/imprint');
+  await imprint.locator('[data-test=link-url-en]').fill('https://example.com/en/imprint');
+  await saved;
+  await publish(page);
+
+  await page.goto(`/${ITEM}`);
+  const footer = page.locator('[data-test=footer]');
+  await expect(footer.getByRole('link', { name: 'Impressum' })).toHaveAttribute('href', 'https://example.com/impressum');
+  await page.getByRole('button', { name: 'EN', exact: true }).first().click();
+  await expect(footer.getByRole('link', { name: 'Imprint' })).toHaveAttribute('href', 'https://example.com/en/imprint');
+
+  // Zurück auf eine gemeinsame Adresse: die deutsche gilt dann für beide
+  await page.goto('/backoffice/fusszeile');
+  const back = page.locator('[data-test=legal-link]').nth(before);
+  const shared = savedWith(page, '"urls":null');
+  await back.locator('[data-test=link-per-language]').uncheck();
+  await shared;
+  await expect(back.locator('[data-test=link-url]')).toHaveValue('https://example.com/impressum');
+});
+
 test('eigene Vorlage speichern, anwenden und löschen; mitgelieferte sind gesperrt', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/branding');

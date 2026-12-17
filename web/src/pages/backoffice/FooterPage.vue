@@ -5,6 +5,7 @@ import { mdiClose } from '@mdi/js';
 import { SOCIAL_NETWORKS, type FooterLink } from '@axon-viewer/shared';
 import BoPageHead from '../../components/backoffice/BoPageHead.vue';
 import I18nInput from '../../components/backoffice/I18nInput.vue';
+import FooterLinkEditor from '../../components/backoffice/FooterLinkEditor.vue';
 import AvButton from '../../components/ds/AvButton.vue';
 import AvSwitch from '../../components/ds/AvSwitch.vue';
 import ViewerFooter from '../../components/viewer/ViewerFooter.vue';
@@ -17,7 +18,7 @@ const f = computed(() => draft.value.footer);
 const previewHref = computed(() => (draft.value.server.testItemId ? `/${encodeURIComponent(draft.value.server.testItemId)}?entwurf=1` : null));
 
 const okUrl = (u: string) => u === '' || /^(https?:\/\/|mailto:|tel:)/i.test(u);
-const emptyLink = (): FooterLink => ({ label: { en: '', de: '' }, url: '' });
+const emptyLink = (): FooterLink => ({ label: { en: '', de: '' }, url: '', urls: null });
 const NAMES: Record<string, string> = { linkedin: 'LinkedIn', youtube: 'YouTube', x: 'X', instagram: 'Instagram', facebook: 'Facebook', xing: 'XING' };
 
 const ownColor = computed({
@@ -71,13 +72,7 @@ function addColumn() {
         </div>
         <span class="mini">{{ t('backoffice.footer.columnTitle') }}</span>
         <I18nInput :id="`col-${ci}`" v-model="c.title" />
-        <div v-for="(l, li) in c.links" :key="li" class="link">
-          <I18nInput :id="`col-${ci}-${li}`" v-model="l.label" :placeholder="t('backoffice.footer.linkText')" />
-          <div class="link__url">
-            <input v-model="l.url" class="av-input mono" :class="{ 'is-invalid': !okUrl(l.url) }" maxlength="500" placeholder="https://" :aria-label="t('backoffice.footer.url')" />
-            <button type="button" class="icon-btn" :aria-label="t('backoffice.footer.removeLink')" @click="c.links.splice(li, 1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiClose" /></svg></button>
-          </div>
-        </div>
+        <FooterLinkEditor v-for="(l, li) in c.links" :id="`col-${ci}-${li}`" :key="li" :link="l" @remove="c.links.splice(li, 1)" />
         <button v-if="c.links.length < 8" type="button" class="add" @click="c.links.push(emptyLink())">{{ t('backoffice.footer.addLink') }}</button>
       </div>
       <p v-if="!f.columns.length" class="note">{{ t('backoffice.footer.noColumns') }}</p>
@@ -86,13 +81,7 @@ function addColumn() {
     <section class="bo-card">
       <h2 class="bo-card__title">{{ t('backoffice.footer.legal') }}</h2>
       <p class="note">{{ t('backoffice.footer.legalHint') }}</p>
-      <div v-for="(l, li) in f.legal" :key="li" class="link">
-        <I18nInput :id="`legal-${li}`" v-model="l.label" :placeholder="t('backoffice.footer.linkText')" />
-        <div class="link__url">
-          <input v-model="l.url" class="av-input mono" :class="{ 'is-invalid': !okUrl(l.url) }" maxlength="500" placeholder="https://" :aria-label="t('backoffice.footer.url')" />
-          <button type="button" class="icon-btn" :aria-label="t('backoffice.footer.removeLink')" @click="f.legal.splice(li, 1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiClose" /></svg></button>
-        </div>
-      </div>
+      <FooterLinkEditor v-for="(l, li) in f.legal" :id="`legal-${li}`" :key="li" :link="l" data-test="legal-link" @remove="f.legal.splice(li, 1)" />
       <button v-if="f.legal.length < 6" type="button" class="add" @click="f.legal.push(emptyLink())">{{ t('backoffice.footer.addLink') }}</button>
     </section>
 
@@ -157,8 +146,7 @@ function addColumn() {
 .fld.is-wide {
   grid-column: 1 / -1;
 }
-.fld .av-input,
-.link .av-input {
+.fld .av-input {
   padding: 9px 12px;
   font-size: 15px;
   font-weight: 400;
@@ -184,18 +172,6 @@ textarea.av-input {
   font-size: 12px;
   font-weight: 600;
   color: #43454f;
-}
-.link {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid #e3e4e7;
-}
-.link__url {
-  display: flex;
-  gap: 8px;
-  align-items: center;
 }
 .add {
   all: unset;

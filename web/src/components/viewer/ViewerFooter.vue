@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mdiAlphaX, mdiEmailOutline, mdiFacebook, mdiInstagram, mdiLinkedin, mdiPhoneOutline, mdiYoutube } from '@mdi/js';
-import { onColor, SOCIAL_NETWORKS, textIn, type FooterSettings, type SocialNetwork } from '@axon-viewer/shared';
+import { linkUrlIn, onColor, SOCIAL_NETWORKS, textIn, type FooterLink, type FooterSettings, type SocialNetwork } from '@axon-viewer/shared';
 import { usePublicConfig } from '../../composables/usePublicConfig';
 import PoweredBy from './PoweredBy.vue';
 
@@ -21,12 +21,16 @@ const fg = computed(() => onColor(bg.value));
 const ICONS: Partial<Record<SocialNetwork, string>> = { linkedin: mdiLinkedin, youtube: mdiYoutube, x: mdiAlphaX, instagram: mdiInstagram, facebook: mdiFacebook };
 const NAMES: Record<SocialNetwork, string> = { linkedin: 'LinkedIn', youtube: 'YouTube', x: 'X', instagram: 'Instagram', facebook: 'Facebook', xing: 'XING' };
 const social = computed(() => SOCIAL_NETWORKS.filter((n) => f.value.social[n]).map((n) => ({ n, url: f.value.social[n], icon: ICONS[n], name: NAMES[n] })));
+const resolve = (l: FooterLink) => {
+  const url = linkUrlIn(l, locale.value);
+  return { label: textIn(l.label, locale.value) || url, url };
+};
 const columns = computed(() =>
   f.value.columns
-    .map((c) => ({ title: textIn(c.title, locale.value), links: c.links.map((l) => ({ label: textIn(l.label, locale.value) || l.url, url: l.url })).filter((l) => l.url) }))
+    .map((c) => ({ title: textIn(c.title, locale.value), links: c.links.map(resolve).filter((l) => l.url) }))
     .filter((c) => c.title || c.links.length),
 );
-const legal = computed(() => f.value.legal.map((l) => ({ label: textIn(l.label, locale.value) || l.url, url: l.url })).filter((l) => l.url));
+const legal = computed(() => f.value.legal.map(resolve).filter((l) => l.url));
 const copyright = computed(() => textIn(f.value.copyright, locale.value).replace('{year}', String(new Date().getFullYear())));
 const company = computed(() => f.value.company);
 const hasCompany = computed(() => !!(company.value.name || company.value.address || company.value.phone || company.value.email));

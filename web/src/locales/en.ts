@@ -453,6 +453,8 @@ const en: typeof de = {
       columnTitle: 'Heading',
       linkText: 'Link text',
       url: 'Address (https://, mailto: or tel:)',
+      perLanguage: 'Separate address per language (German and English)',
+      urlIn: 'Address in {lang}',
       addLink: 'Add link',
       removeLink: 'Remove link',
       noColumns: 'No link columns.',
