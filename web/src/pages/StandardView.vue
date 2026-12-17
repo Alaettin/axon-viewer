@@ -25,6 +25,7 @@ import { buildStandardModel } from '../domain/standardModel';
 import { headerPending, headerUses } from '../domain/submodelHint';
 import { buildTileList, humanize, type TileEntry } from '../domain/tileList';
 import { iconFor } from '../domain/iconLibrary';
+import { sectionHeadText } from '../domain/sectionHead';
 
 const route = useRoute();
 const { t, locale } = useI18n();
@@ -33,7 +34,9 @@ const itemId = computed(() => String(route.params.itemId ?? ''));
 const asset = useAsset(itemId, { view: 'business' });
 const { config, state, shell, submodels, results, progress, api, thumbnailUrl, thumbnailState, onDemand } = asset;
 const { downloading, downloadAasx, copyAssetId } = useAssetActions(api, itemId);
-const { layout, offered, setLayout } = useLayout(config);
+const { layout: chosenLayout, offered, setLayout } = useLayout(config);
+/* Mobil gibt es nur die Liste; die Wahl am Desktop bleibt gemerkt */
+const layout = computed(() => (mobile.value ? 'list' : chosenLayout.value));
 
 /* Solange eine Kopfquelle lädt, zeigt der Kopf Platzhalter statt idShort oder Item-ID */
 const pending = computed(() => headerPending(results.value, config.value.header));
@@ -119,6 +122,7 @@ const KIND_TITLE: Record<TileKind, string> = { nameplate: 'standard.nameplate.ti
 const pendingTitle = (e: TileEntry) => e.other?.title ?? (e.kind ? t(KIND_TITLE[e.kind]) : humanize(e.name));
 const iconOf = (e: TileEntry) => iconFor(e.semanticId, config.value.icons);
 
+const sectionHead = computed(() => sectionHeadText(config.value.sectionHead, locale.value, t));
 const serialLabel = computed(() => textIn(config.value.header.serialLabel, locale.value) || t('standard.serial'));
 const copyText = computed(() => model.value?.hero.assetId ?? '');
 const banner = computed(() => {
@@ -159,10 +163,10 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
       <main class="main">
         <div class="main__head">
           <div class="main__titles">
-            <span class="eyebrow">{{ t('standard.glance') }}</span>
-            <h2 class="main__title">{{ t('standard.glanceTitle') }}</h2>
+            <span class="eyebrow">{{ sectionHead.eyebrow }}</span>
+            <h2 class="main__title">{{ sectionHead.title }}</h2>
           </div>
-          <div v-if="offered.length > 1" class="layout-switch" role="group" :aria-label="t('standard.layout.label')">
+          <div v-if="!mobile && offered.length > 1" class="layout-switch" role="group" :aria-label="t('standard.layout.label')">
             <button v-for="k in offered" :key="k" type="button" :aria-pressed="layout === k" :data-test="`layout-${k}`" :title="t(`standard.layout.${k}`)" @click="setLayout(k)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="k === 'tiles' ? mdiViewGridOutline : mdiFormatListBulleted" /></svg>
               <span>{{ t(`standard.layout.${k}`) }}</span>

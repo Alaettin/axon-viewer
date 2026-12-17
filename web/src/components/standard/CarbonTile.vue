@@ -19,8 +19,6 @@ const { t } = useI18n();
     class="co2"
     special
     :title="t('standard.carbon.title')"
-    :sub="t('standard.carbon.sub')"
-    :summary="`${carbon.total} ${t('standard.carbon.unit')}`"
     :data-variant="variant"
   >
     <CarbonPanel v-if="variant === 'panel'" :carbon="carbon" />

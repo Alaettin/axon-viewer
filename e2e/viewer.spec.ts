@@ -141,6 +141,97 @@ test('Kopfleiste ohne Suchfeld (Business und Experte), mobil ohne Scannen, Sprac
   await expect(page.locator('#start-q')).toBeVisible();
 });
 
+test('mobil: Ansichtswahl über den Knopf links vom Logo statt Tabs', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.seg')).toHaveCount(0);
+  const btn = page.locator('[data-test=view-menu-btn]');
+  const logo = (await page.locator('header img').first().boundingBox())!;
+  expect((await btn.boundingBox())!.x).toBeLessThan(logo.x);
+  await expect(btn).toHaveAttribute('aria-expanded', 'false');
+  await btn.click();
+  const menu = page.locator('[data-test=view-menu]');
+  await expect(menu.getByRole('link')).toHaveText(['Business', 'AAS-Experte']);
+  await expect(menu.locator('[aria-current=page]')).toHaveText('Business');
+  await expect(menu.getByRole('link', { name: 'Business' })).toBeFocused();
+  // Esc schließt und gibt den Fokus an den Knopf zurück
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(btn).toBeFocused();
+  // Klick daneben schließt
+  await btn.click();
+  await expect(menu).toBeVisible();
+  await page.locator('.hero__title').click();
+  await expect(menu).toHaveCount(0);
+  // Wahl wechselt die Ansicht und schließt das Menü
+  await btn.click();
+  await menu.getByRole('link', { name: 'AAS-Experte' }).click();
+  await expect(page).toHaveURL(new RegExp(`/${ITEM}/experte$`));
+  await expect(menu).toHaveCount(0);
+  await btn.click();
+  await expect(menu.locator('[aria-current=page]')).toHaveText('AAS-Experte');
+});
+
+test('Kachelkopf zeigt nur Titel: kein Untertitel, keine Anzahl rechts', async ({ page }) => {
+  await page.goto(`/${ITEM}`);
+  const ready = page.locator('[data-state=ready] [data-test=tile-toggle]');
+  await expect(ready.first()).toBeVisible();
+  const heads = await ready.evaluateAll((els) => els.map((e) => [e.textContent!.trim(), e.querySelector('.ts__title')!.textContent!.trim()]));
+  expect(heads.length).toBeGreaterThan(1);
+  for (const [text, title] of heads) expect(text).toBe(title);
+});
+
+test('Überschrift über den Teilmodellen im Backoffice unter Kacheln änderbar', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/kacheln');
+  const card = page.locator('[data-test=section-head]');
+  await expect(card.locator('#section-title-en')).toHaveAttribute('placeholder', 'Produktinformationen');
+  let saved = savedWith(page, '"title":{"en":"","de":"Ihre Pumpe"}');
+  await card.locator('#section-eyebrow-de').fill('Alles zum Gerät');
+  await card.locator('#section-title-de').fill('Ihre Pumpe');
+  await saved;
+  await publish(page);
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.main__titles .eyebrow')).toHaveText('Alles zum Gerät');
+  await expect(page.locator('.main__title')).toHaveText('Ihre Pumpe');
+  // Englisch leer: eigener Text als Rückfall (Regel von textIn)
+  await page.getByRole('button', { name: 'EN', exact: true }).first().click();
+  await expect(page.locator('.main__title')).toHaveText('Ihre Pumpe');
+  await page.getByRole('button', { name: 'DE', exact: true }).first().click();
+  // leer: wieder der Standardtext
+  await page.goto('/backoffice/kacheln');
+  saved = savedWith(page, '"title":{"en":"","de":""}');
+  await card.locator('#section-eyebrow-de').fill('');
+  await card.locator('#section-title-de').fill('');
+  await saved;
+  await publish(page);
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.main__titles .eyebrow')).toHaveText('Ihr Produkt im Detail');
+  await expect(page.locator('.main__title')).toHaveText('Produktinformationen');
+});
+
+test('mobil immer Liste ohne Umschalter, auch bei Vorgabe Kacheln', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/ansichten');
+  let saved = savedWith(page, '"default":"tiles"');
+  await page.locator('[data-test=layout-default-tiles]').click();
+  await saved;
+  await publish(page);
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.stack')).toHaveAttribute('data-layout', 'tiles');
+  await expect(page.locator('[data-test=layout-list]')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.stack')).toHaveAttribute('data-layout', 'list');
+  await expect(page.locator('[data-test^=layout-]')).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('.stack')).toHaveAttribute('data-layout', 'tiles');
+  await page.goto('/backoffice/ansichten');
+  saved = savedWith(page, '"default":"list"');
+  await page.locator('[data-test=layout-default-list]').click();
+  await saved;
+  await publish(page);
+});
+
 test('mobil: Bild oben, Banner unter dem Kopf, Kennzahlen darunter, kein seitlicher Überlauf', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/${ITEM}`);

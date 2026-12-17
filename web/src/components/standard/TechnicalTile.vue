@@ -19,8 +19,6 @@ const { t } = useI18n();
     class="td"
     special
     :title="t('standard.technical.title')"
-    :sub="t('standard.technical.sub')"
-    :summary="t('standard.tile.values', technical.total)"
     :data-variant="variant"
   >
     <TechnicalTable v-if="variant === 'table'" :technical="technical" />

@@ -191,6 +191,13 @@ export const headerSchema = z.object({
   kpis: z.array(kpiSchema).max(4),
 });
 
+/** Überschrift über den Teilmodellen in Business; leer heißt Standardtext („Ihr Produkt im Detail“, „Produktinformationen“). */
+export const sectionHeadSchema = z.object({ eyebrow: i18nTextSchema, title: i18nTextSchema });
+
+export function defaultSectionHead(): z.infer<typeof sectionHeadSchema> {
+  return { eyebrow: { en: '', de: '' }, title: { en: '', de: '' } };
+}
+
 /** Welche semanticIds eine Spezialkachel auslösen. */
 export const tilesSchema = z.object({
   nameplate: z.array(z.string().min(1).max(500)).max(20),
@@ -338,6 +345,7 @@ function migrateConfig(raw: unknown): unknown {
   c.tileVariants ??= defaultTileVariants();
   c.developer ??= { enabled: false };
   c.icons ??= defaultIcons();
+  c.sectionHead ??= defaultSectionHead();
   return c;
 }
 
@@ -353,6 +361,7 @@ export const viewerConfigSchema = z.preprocess(
     tileVariants: tileVariantsSchema,
     developer: developerSchema,
     icons: iconsSchema,
+    sectionHead: sectionHeadSchema,
   }),
 );
 
@@ -386,6 +395,7 @@ export type PresetValues = z.infer<typeof presetValuesSchema>;
 export type CustomPreset = z.infer<typeof customPresetSchema>;
 export type HeaderVariant = (typeof HEADER_VARIANTS)[number];
 export type TileVariants = z.infer<typeof tileVariantsSchema>;
+export type SectionHead = z.infer<typeof sectionHeadSchema>;
 export type IconSettings = z.infer<typeof iconsSchema>;
 export type LayoutKind = (typeof LAYOUTS)[number];
 export type FontWeight = (typeof FONT_WEIGHTS)[number];

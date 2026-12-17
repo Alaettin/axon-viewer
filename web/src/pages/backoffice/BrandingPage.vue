@@ -27,8 +27,9 @@ import { useFontCatalog } from '../../composables/useFontCatalog';
 import { notify } from '../../composables/useNotify';
 import { confirmDialog } from '../../composables/useConfirm';
 import keyvisual from '../../assets/ds/keyvisual.svg';
+import { sectionHeadText } from '../../domain/sectionHead';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const admin = useAdminStore();
 const draft = computed(() => admin.draft.value!);
 const b = computed(() => draft.value.branding);
@@ -364,7 +365,7 @@ function exportTokens() {
         </div>
         <div class="sp-row">
           <span class="sp-tag">H2 · 40 px</span>
-          <span class="sp-h2">{{ t('standard.glanceTitle') }}</span>
+          <span class="sp-h2">{{ sectionHeadText(draft.sectionHead, locale, t).title }}</span>
         </div>
         <div class="sp-row">
           <span class="sp-tag">{{ t('backoffice.branding.specimenTile') }} · 22 px</span>

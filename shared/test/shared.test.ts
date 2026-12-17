@@ -170,6 +170,14 @@ describe('Migration älterer Konfigurationen', () => {
     expect(cfg.icons.bySemanticId).toContainEqual({ semanticId: 'https://admin-shell.io/idta/nameplate/3/0/Nameplate', icon: 'id-card' });
   });
 
+  it('ergänzt die Überschrift über den Teilmodellen leer und begrenzt ihre Länge', () => {
+    const old = { ...defaultConfig() } as Record<string, unknown>;
+    delete old.sectionHead;
+    expect(viewerConfigSchema.parse(old).sectionHead).toEqual({ eyebrow: { en: '', de: '' }, title: { en: '', de: '' } });
+    const cfg = defaultConfig();
+    expect(viewerConfigSchema.safeParse({ ...cfg, sectionHead: { ...cfg.sectionHead, title: { en: '', de: 'x'.repeat(301) } } }).success).toBe(false);
+  });
+
   it('weist unbekannte Symbole und abgeschaltete Standarddarstellung ab', () => {
     const cfg = defaultConfig();
     expect(viewerConfigSchema.safeParse({ ...cfg, icons: { ...cfg.icons, default: 'rakete' } }).success).toBe(false);

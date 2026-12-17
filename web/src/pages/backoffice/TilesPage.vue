@@ -7,6 +7,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mdiClose } from '@mdi/js';
 import { KNOWN_TILE_SEMANTICS, TILE_VARIANTS, type TileKind } from '@axon-viewer/shared';
+import I18nInput from '../../components/backoffice/I18nInput.vue';
 import BoPageHead from '../../components/backoffice/BoPageHead.vue';
 import PreviewControls from '../../components/backoffice/PreviewControls.vue';
 import TilePreview from '../../components/backoffice/TilePreview.vue';
@@ -46,6 +47,19 @@ function addCustom(k: TileKind) {
 
 <template>
   <BoPageHead :eyebrow="t('backoffice.tiles.eyebrow')" :title="t('backoffice.tiles.title')" :sub="t('backoffice.tiles.lead')" />
+
+  <section class="bo-card section-head" data-test="section-head">
+    <h2 class="bo-card__title">{{ t('backoffice.tiles.sectionHead') }}</h2>
+    <p class="note">{{ t('backoffice.tiles.sectionHeadHint') }}</p>
+    <div class="slot">
+      <span class="slot__label">{{ t('backoffice.tiles.sectionEyebrow') }}</span>
+      <I18nInput id="section-eyebrow" v-model="draft.sectionHead.eyebrow" :placeholder="t('standard.glance')" />
+    </div>
+    <div class="slot">
+      <span class="slot__label">{{ t('backoffice.tiles.sectionTitle') }}</span>
+      <I18nInput id="section-title" v-model="draft.sectionHead.title" :placeholder="t('standard.glanceTitle')" />
+    </div>
+  </section>
 
   <section class="bo-card tiles-controls">
     <PreviewControls v-model:device="device" :preview="preview" />
@@ -90,6 +104,13 @@ function addCustom(k: TileKind) {
   margin: 0;
   font-size: 13px;
   color: #43454f;
+}
+.slot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid #e3e4e7;
 }
 .slot__label {
   font-size: 15px;

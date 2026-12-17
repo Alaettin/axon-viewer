@@ -3,7 +3,7 @@
  * Hülle jeder Kachel der Business-Ansicht, in zwei Darstellungen:
  * list  = Akkordeon, Kopf als Knopf zum Auf- und Zuklappen;
  * tiles = geschlossen kompakte Rasterkachel (Symbol, Titel, „+“), geöffnet über die volle Zeile.
- * Der Kopf sagt immer, woran man ist: noch nicht geladen, wird geladen, nicht verfügbar oder Kurzwert.
+ * Der Kopf zeigt Symbol und Titel, dazu nur Ladezustände (noch nicht geladen, wird geladen, nicht verfügbar).
  * Der Inhalt wird erst beim ersten Öffnen gebaut und bleibt danach stehen.
  * Container „tile“: Varianten passen sich der Breite der Kachel an, nicht dem Fenster (Vorschau im Backoffice).
  */
@@ -15,11 +15,8 @@ import { provideTileVisible, useReveal } from '../../composables/useMotion';
 const props = withDefaults(
   defineProps<{
     title: string;
-    sub?: string;
     /** SVG-Pfad (MDI) des Symbols aus der Symbolzuordnung */
     icon?: string;
-    /** Kurzwert rechts im Kopf, z. B. „12 Dokumente“ */
-    summary?: string;
     state?: 'idle' | 'loading' | 'error' | 'ready';
     error?: string;
     /** Spezialkachel: Akzentlinie in Primärfarbe */
@@ -69,7 +66,6 @@ const status = computed(() => (props.state === 'idle' ? t('standard.tile.notLoad
           <span class="ts__title">{{ title }}</span>
           <span v-if="state === 'loading'" class="ts__state is-loading"><span class="ts__spin" />{{ t('standard.tile.loading') }}</span>
           <span v-else-if="state === 'error'" class="ts__state is-error">{{ status }}</span>
-          <span v-else class="ts__sub">{{ summary ?? sub }}</span>
         </span>
       </button>
     </h3>
@@ -80,14 +76,12 @@ const status = computed(() => (props.state === 'idle' ? t('standard.tile.notLoad
         <span v-if="icon" class="ts__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="icon" /></svg></span>
         <span class="ts__text">
           <span class="ts__title">{{ title }}</span>
-          <span v-if="sub" class="ts__sub">{{ sub }}</span>
         </span>
         <span v-if="state === 'loading'" class="ts__state is-loading"><span class="ts__spin" />{{ t('standard.tile.loading') }}</span>
         <span v-else-if="state === 'error'" class="ts__state is-error">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiAlertCircleOutline" /></svg>{{ status }}
         </span>
         <span v-else-if="state === 'idle'" class="ts__state">{{ status }}</span>
-        <span v-else-if="summary" class="ts__summary">{{ summary }}</span>
         <slot name="end" />
         <span v-if="layout === 'tiles'" class="ts__close">{{ t('standard.tile.close') }}</span>
         <span class="ts__chev" aria-hidden="true" />
@@ -179,10 +173,6 @@ const status = computed(() => (props.state === 'idle' ? t('standard.tile.notLoad
   color: var(--av-text);
   overflow-wrap: anywhere;
 }
-.ts__sub {
-  font-size: 14px;
-  color: var(--av-muted);
-}
 
 /* Liste und geöffnete Kachel */
 .ts__head {
@@ -207,18 +197,11 @@ const status = computed(() => (props.state === 'idle' ? t('standard.tile.notLoad
   flex-direction: column;
   gap: 2px;
 }
-.ts__summary,
 .ts__state,
 .ts__close {
   flex: 0 0 auto;
   font-size: 13px;
   white-space: nowrap;
-}
-.ts__summary {
-  font-weight: 600;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--av-primary-tint);
 }
 .ts__state {
   display: inline-flex;
@@ -412,10 +395,6 @@ const status = computed(() => (props.state === 'idle' ? t('standard.tile.notLoad
   .ts__title {
     font-size: 17px;
   }
-  .ts__sub {
-    font-size: 13px;
-  }
-  .ts__summary,
   .ts__close {
     display: none;
   }
