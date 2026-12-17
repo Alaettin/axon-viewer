@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { LOADING_MODES, VIEW_KINDS } from '@axon-viewer/shared';
+import { LAYOUTS, LOADING_MODES, VIEW_KINDS } from '@axon-viewer/shared';
 import BoPageHead from '../../components/backoffice/BoPageHead.vue';
 import AvSwitch from '../../components/ds/AvSwitch.vue';
 import { useAdminStore } from '../../di/inject';
@@ -9,12 +9,21 @@ import { useAdminStore } from '../../di/inject';
 const { t } = useI18n();
 const admin = useAdminStore();
 const views = computed(() => admin.draft.value!.views);
+const layouts = computed(() => views.value.layouts);
+const developer = computed(() => admin.draft.value!.developer);
 
 // Wird die Standardansicht abgeschaltet, übernimmt die andere
 watch(
   () => [views.value.business, views.value.expert] as const,
   ([business, expert]) => {
     if (!views.value[views.value.default]) views.value.default = business ? 'business' : expert ? 'expert' : views.value.default;
+  },
+);
+// Gleiches für die Darstellung der Teilmodelle
+watch(
+  () => [layouts.value.tiles, layouts.value.list] as const,
+  ([tiles, list]) => {
+    if (!layouts.value[layouts.value.default]) layouts.value.default = tiles ? 'tiles' : list ? 'list' : layouts.value.default;
   },
 );
 </script>
@@ -62,6 +71,37 @@ watch(
       </label>
     </div>
   </section>
+
+  <section class="bo-card views" data-test="layouts">
+    <h2 class="bo-card__title">{{ t('backoffice.views.layouts') }}</h2>
+    <p class="views__note">{{ t('backoffice.views.layoutsHint') }}</p>
+    <AvSwitch v-model="layouts.tiles" :label="t('backoffice.views.layoutTiles')" :hint="t('backoffice.views.layoutTilesHint')" :disabled="layouts.tiles && !layouts.list" />
+    <AvSwitch v-model="layouts.list" :label="t('backoffice.views.layoutList')" :hint="t('backoffice.views.layoutListHint')" :disabled="layouts.list && !layouts.tiles" />
+    <span class="views__label">{{ t('backoffice.views.layoutDefault') }}</span>
+    <div class="seg-group" role="radiogroup" :aria-label="t('backoffice.views.layoutDefault')">
+      <button
+        v-for="l in LAYOUTS"
+        :key="l"
+        type="button"
+        role="radio"
+        class="seg"
+        :class="{ 'is-active': layouts.default === l }"
+        :aria-checked="layouts.default === l"
+        :disabled="!layouts[l]"
+        :data-test="`layout-default-${l}`"
+        @click="layouts.default = l"
+      >
+        {{ t(`standard.layout.${l}`) }}
+      </button>
+    </div>
+    <p class="views__note">{{ layouts.tiles && layouts.list ? t('backoffice.views.layoutBoth') : t('backoffice.views.layoutOne') }}</p>
+  </section>
+
+  <section class="bo-card views" data-test="developer">
+    <h2 class="bo-card__title">{{ t('backoffice.views.developer') }}</h2>
+    <AvSwitch v-model="developer.enabled" :label="t('backoffice.views.developerOn')" :hint="t('backoffice.views.developerHint')" />
+    <p v-if="developer.enabled" class="views__warn">{{ t('backoffice.views.developerWarn') }}</p>
+  </section>
 </template>
 
 <style scoped>
@@ -76,6 +116,17 @@ watch(
 }
 .seg-group {
   align-self: flex-start;
+}
+.views__label {
+  font-size: 14px;
+  font-weight: 700;
+}
+.views__warn {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  background: #fff4e0;
+  color: #6b4500;
 }
 .seg:disabled {
   opacity: 0.4;

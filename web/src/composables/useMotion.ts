@@ -7,28 +7,31 @@ export function prefersReducedMotion(): boolean {
 
 /**
  * Wird wahr, sobald das Element in den sichtbaren Bereich kommt, und bleibt es.
- * Ohne IntersectionObserver (Tests, alte Browser) sofort wahr.
+ * Ohne IntersectionObserver (Tests, alte Browser) sofort wahr. Spätestens nach `fallbackMs`
+ * immer wahr: Inhalt hängt nie allein an der Einblendung (ganzseitige Fotos, Druck, verdeckte Fenster).
  */
-export function useReveal(el: Ref<HTMLElement | null>, threshold = 0.12) {
+export function useReveal(el: Ref<HTMLElement | null>, threshold = 0.12, fallbackMs = 600) {
   const revealed = ref(false);
   let io: IntersectionObserver | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const done = () => {
+    revealed.value = true;
+    io?.disconnect();
+    clearTimeout(timer);
+  };
   onMounted(() => {
     if (typeof IntersectionObserver !== 'function' || !el.value) {
-      revealed.value = true;
+      done();
       return;
     }
-    io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          revealed.value = true;
-          io?.disconnect();
-        }
-      },
-      { threshold },
-    );
+    io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && done(), { threshold });
     io.observe(el.value);
+    timer = setTimeout(done, fallbackMs);
   });
-  onBeforeUnmount(() => io?.disconnect());
+  onBeforeUnmount(() => {
+    io?.disconnect();
+    clearTimeout(timer);
+  });
   return revealed;
 }
 

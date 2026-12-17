@@ -69,6 +69,12 @@ export function createAasApi(target: AasTarget) {
         reason: 'AASX-Download',
       }),
     submodelUrl: (submodelId: string) => `${baseUrl}${submodelPath(submodelId)}`,
+    /** Datei eines Elements als Bild, z. B. das Firmenlogo; null, wenn die Adresse nicht auf diesen Server zeigt oder kein Bild kommt. */
+    image: async (url: string, reason: string, signal?: AbortSignal): Promise<Blob | null> => {
+      if (!url.startsWith(`${baseUrl}/`)) return null;
+      const res = await http.raw<Blob | null>('GET', url.slice(baseUrl.length), undefined, { signal, responseType: 'blob', headers: { Accept: 'image/*' }, reason });
+      return asThumbnail(res);
+    },
   };
 }
 

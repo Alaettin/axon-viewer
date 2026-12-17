@@ -14,7 +14,9 @@ export const ROUTES = {
   server: 'bo-server',
   branding: 'bo-branding',
   views: 'bo-views',
-  content: 'bo-content',
+  head: 'bo-head',
+  tiles: 'bo-tiles',
+  icons: 'bo-icons',
   footer: 'bo-footer',
 } as const;
 
@@ -72,7 +74,11 @@ export function createAppRouter(auth: AuthStore) {
           { path: 'aas-server', name: ROUTES.server, component: () => import('../pages/backoffice/ServerPage.vue') },
           { path: 'branding', name: ROUTES.branding, component: () => import('../pages/backoffice/BrandingPage.vue') },
           { path: 'ansichten', name: ROUTES.views, component: () => import('../pages/backoffice/ViewsPage.vue') },
-          { path: 'inhalte', name: ROUTES.content, component: () => import('../pages/backoffice/ContentPage.vue') },
+          { path: 'kopf', name: ROUTES.head, component: () => import('../pages/backoffice/HeadPage.vue') },
+          { path: 'kacheln', name: ROUTES.tiles, component: () => import('../pages/backoffice/TilesPage.vue') },
+          { path: 'symbole', name: ROUTES.icons, component: () => import('../pages/backoffice/IconsPage.vue') },
+          // frühere Seite „Inhalte“ (bis Runde 4): Kopf, Kennzahlen und Kacheln
+          { path: 'inhalte', redirect: { name: ROUTES.head } },
           { path: 'fusszeile', name: ROUTES.footer, component: () => import('../pages/backoffice/FooterPage.vue') },
         ],
       },

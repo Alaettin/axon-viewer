@@ -336,6 +336,11 @@ function exportTokens() {
           </div>
         </div>
       </section>
+
+      <section class="bo-card" data-test="powered-by-card">
+        <h2 class="bo-card__title">{{ t('backoffice.branding.poweredByTitle') }}</h2>
+        <AvSwitch v-model="draft.footer.poweredBy" :label="t('backoffice.footer.poweredBy')" :hint="t('backoffice.branding.poweredByHint')" data-test="powered-by" />
+      </section>
     </div>
 
     <div class="preview">

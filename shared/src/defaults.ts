@@ -1,4 +1,4 @@
-import { defaultFooter, defaultHeader, defaultTiles, type ViewerConfig } from './config';
+import { defaultFooter, defaultHeader, defaultIcons, defaultTiles, defaultTileVariants, type ViewerConfig } from './config';
 import { PRESETS } from './presets';
 
 export function defaultConfig(): ViewerConfig {
@@ -6,9 +6,12 @@ export function defaultConfig(): ViewerConfig {
   return {
     server: { baseUrl: '', idDomain: '', testItemId: '' },
     branding: { preset: axon.id, ...axon.values, logo: null, logoDark: null, favicon: null, banner: null, showBanner: true },
-    views: { business: true, expert: true, default: 'business', loading: 'eager' },
+    views: { business: true, expert: true, default: 'business', loading: 'eager', layouts: { tiles: true, list: true, default: 'list' } },
     header: defaultHeader(),
     tiles: defaultTiles(),
     footer: defaultFooter(),
+    tileVariants: defaultTileVariants(),
+    developer: { enabled: false },
+    icons: defaultIcons(),
   };
 }

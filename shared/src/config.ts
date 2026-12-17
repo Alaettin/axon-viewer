@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { idDomainFromTemplate } from './aasId';
+import { ICON_NAMES } from './icons';
 
 /** Feste Schriftliste als Rückfall, wenn die Google-Liste nicht erreichbar ist. Arial ist eine Systemschrift. */
 export const FONTS = ['Raleway', 'Inter', 'Open Sans', 'Roboto', 'Source Sans 3', 'IBM Plex Sans', 'Poppins', 'Arial'] as const;
@@ -87,6 +88,13 @@ export const serverSchema = z.object({
 
 export const VIEW_KINDS = ['business', 'expert'] as const;
 export const LOADING_MODES = ['eager', 'onDemand'] as const;
+export const LAYOUTS = ['tiles', 'list'] as const;
+
+/** Business: Teilmodelle als Raster (Kacheln) oder untereinander (Liste); der Besucher wechselt, wenn beides angeboten ist. */
+const layoutsSchema = z
+  .object({ tiles: z.boolean(), list: z.boolean(), default: z.enum(LAYOUTS) })
+  .refine((v) => v.tiles || v.list, { message: 'Mindestens eine Darstellung muss eingeschaltet sein' })
+  .refine((v) => v[v.default], { message: 'Die Standarddarstellung muss eingeschaltet sein' });
 
 export const viewsSchema = z
   .object({
@@ -96,9 +104,55 @@ export const viewsSchema = z
     default: z.enum(VIEW_KINDS),
     /** Business: alle Teilmodelle sofort laden oder erst beim Aufklappen (Kopfquellen immer sofort) */
     loading: z.enum(LOADING_MODES),
+    layouts: layoutsSchema,
   })
   .refine((v) => v.business || v.expert, { message: 'Mindestens eine Ansicht muss eingeschaltet sein' })
   .refine((v) => v[v.default], { message: 'Die Standardansicht muss eingeschaltet sein' });
+
+/** Gestaltung des Kopfs: Bühne (Bild auf ruhiger Fläche), Farbfläche (Hero-Farbe, Bildkarte ragt hinein), Kompakt */
+export const HEADER_VARIANTS = ['stage', 'band', 'compact'] as const;
+
+/** Gestaltungen der Spezialkacheln, die erste ist jeweils die Vorgabe. */
+export const TILE_VARIANTS = {
+  nameplate: ['card', 'sheet'],
+  technical: ['keyfigures', 'table'],
+  handover: ['grouped', 'library', 'featured'],
+  carbon: ['bar', 'panel'],
+} as const;
+
+export const tileVariantsSchema = z.object({
+  nameplate: z.enum(TILE_VARIANTS.nameplate),
+  technical: z.enum(TILE_VARIANTS.technical),
+  handover: z.enum(TILE_VARIANTS.handover),
+  carbon: z.enum(TILE_VARIANTS.carbon),
+});
+
+export const developerSchema = z.object({
+  /** Rahmen mit Aufrufen und Ladezuständen am rechten Rand des Viewers, für alle Besucher */
+  enabled: z.boolean(),
+});
+
+/**
+ * Zeilen ohne semanticId (im Backoffice gerade angelegt) und Wiederholungen fallen still weg,
+ * damit der übrige Entwurf gespeichert wird; die erste Zuordnung einer semanticId gilt.
+ */
+function dropEmptyAndRepeated(v: unknown): unknown {
+  if (!Array.isArray(v)) return v;
+  const seen = new Set<string>();
+  return v.filter((e) => {
+    const id = e && typeof e === 'object' && typeof (e as { semanticId?: unknown }).semanticId === 'string' ? (e as { semanticId: string }).semanticId.trim() : null;
+    if (id === null) return true; // Fehler meldet das Schema
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+/** Symbol je Teilmodell über seine semanticId; ohne Zuordnung gilt `default`. */
+export const iconsSchema = z.object({
+  default: z.enum(ICON_NAMES),
+  bySemanticId: z.preprocess(dropEmptyAndRepeated, z.array(z.object({ semanticId: z.string().trim().min(1).max(500), icon: z.enum(ICON_NAMES) })).max(100)),
+});
 
 /** Fundstelle in der AAS: Teilmodell über semanticId, darin Property über semanticId oder idShort-Pfad. */
 const aasRef = { submodel: z.string().max(500), property: z.string().max(500) };
@@ -126,6 +180,7 @@ export const kpiSchema = z.object({
 });
 
 export const headerSchema = z.object({
+  variant: z.enum(HEADER_VARIANTS),
   /** erste Zeile über dem Titel, zwei Werte mit „ · “ verbunden (Vorgabe: Hersteller, Produktfamilie) */
   line1: slotSchema,
   line2: slotSchema,
@@ -204,6 +259,7 @@ export function defaultTiles(): z.infer<typeof tilesSchema> {
 export function defaultHeader(): z.infer<typeof headerSchema> {
   const empty = { en: '', de: '' };
   return {
+    variant: 'stage',
     line1: { mode: 'auto' },
     line2: { mode: 'auto' },
     title: { mode: 'auto' },
@@ -211,6 +267,23 @@ export function defaultHeader(): z.infer<typeof headerSchema> {
     serialLabel: { ...empty },
     kpis: KPI_BUILTINS.map((type) => ({ label: { ...empty }, source: { type } })),
   };
+}
+
+export function defaultTileVariants(): z.infer<typeof tileVariantsSchema> {
+  return { nameplate: TILE_VARIANTS.nameplate[0], technical: TILE_VARIANTS.technical[0], handover: TILE_VARIANTS.handover[0], carbon: TILE_VARIANTS.carbon[0] };
+}
+
+/** semanticId der Herstellermitteilungen (VDMA 24903, ProductChangeNotifications) */
+export const PCN_SEMANTIC_ID = '0173-1#01-AHE582#003';
+
+/** Vorgabe-Symbole: je Spezialkachel alle bekannten Fassungen, dazu die Herstellermitteilungen. */
+export function defaultIcons(): z.infer<typeof iconsSchema> {
+  const byKind: Record<TileKind, z.infer<typeof iconsSchema>['default']> = { nameplate: 'id-card', technical: 'tune', handover: 'documents', carbon: 'leaf' };
+  const bySemanticId: z.infer<typeof iconsSchema>['bySemanticId'] = (Object.keys(KNOWN_TILE_SEMANTICS) as TileKind[]).flatMap((k) =>
+    KNOWN_TILE_SEMANTICS[k].map((s) => ({ semanticId: s.id as string, icon: byKind[k] })),
+  );
+  bySemanticId.push({ semanticId: PCN_SEMANTIC_ID, icon: 'bell-alert' });
+  return { default: 'cube', bySemanticId };
 }
 
 export function defaultFooter(poweredBy = true): z.infer<typeof footerSchema> {
@@ -241,6 +314,7 @@ function migrateConfig(raw: unknown): unknown {
     }
     views.default ??= views.business === false ? 'expert' : 'business';
     views.loading ??= 'eager';
+    views.layouts ??= { tiles: true, list: true, default: 'list' };
     c.views = views;
   }
   if (c.server && typeof c.server === 'object') {
@@ -250,8 +324,12 @@ function migrateConfig(raw: unknown): unknown {
     c.server = server;
   }
   c.header ??= defaultHeader();
+  if (c.header && typeof c.header === 'object' && !('variant' in c.header)) c.header = { ...(c.header as object), variant: 'stage' };
   c.tiles ??= defaultTiles();
   c.footer ??= defaultFooter(poweredBy);
+  c.tileVariants ??= defaultTileVariants();
+  c.developer ??= { enabled: false };
+  c.icons ??= defaultIcons();
   return c;
 }
 
@@ -264,6 +342,9 @@ export const viewerConfigSchema = z.preprocess(
     header: headerSchema,
     tiles: tilesSchema,
     footer: footerSchema,
+    tileVariants: tileVariantsSchema,
+    developer: developerSchema,
+    icons: iconsSchema,
   }),
 );
 
@@ -295,6 +376,10 @@ export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
 export type ViewerConfig = z.infer<typeof viewerConfigSchema>;
 export type PresetValues = z.infer<typeof presetValuesSchema>;
 export type CustomPreset = z.infer<typeof customPresetSchema>;
+export type HeaderVariant = (typeof HEADER_VARIANTS)[number];
+export type TileVariants = z.infer<typeof tileVariantsSchema>;
+export type IconSettings = z.infer<typeof iconsSchema>;
+export type LayoutKind = (typeof LAYOUTS)[number];
 export type FontWeight = (typeof FONT_WEIGHTS)[number];
 
 /** Was der Dienst speichert und dem Backoffice zeigt. */

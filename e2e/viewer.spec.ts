@@ -29,7 +29,7 @@ async function publish(page: Page) {
 
 test('ohne Konfiguration zeigt der Viewer einen Hinweis statt eines Fehlers', async ({ page }) => {
   await page.goto(`/${ITEM}`);
-  await expect(page.getByText('Noch kein AAS-Server eingerichtet')).toBeVisible();
+  await expect(page.getByText('Der Viewer ist noch nicht eingerichtet')).toBeVisible();
 });
 
 test('Backoffice verlangt eine Anmeldung und weist ein falsches Passwort ab', async ({ page }) => {
@@ -56,7 +56,7 @@ test('Business-Ansicht zeigt Hersteller, Seriennummer und Dokumente', async ({ p
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__serial-value')).toHaveText(ITEM);
   await expect(page.locator('.hero__line')).toContainText('VoltaNova GmbH');
-  await expect(page.locator('#dokumente .docs__card')).toHaveCount(2);
+  await expect(page.locator('#dokumente [data-test=document]')).toHaveCount(2);
   // Kacheln untereinander, nicht nebeneinander
   const boxes = await page.locator('.stack > .tile').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
   expect(new Set(boxes.map(Math.round)).size).toBe(1);
@@ -68,6 +68,26 @@ test('Business-Ansicht zeigt Hersteller, Seriennummer und Dokumente', async ({ p
   await expect(page.locator('.kpi')).toContainText(['Dokumente']);
 });
 
+test('Kopf zeigt während des Ladens Platzhalter, nie den idShort der Schale', async ({ page }) => {
+  // Typenschild zurückhalten, bis die Prüfung den Ladezustand gesehen hat
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('https://rc.test.dti.neoception.dev/submodels/**', async (route) => {
+    if (Buffer.from(new URL(route.request().url()).pathname.split('/')[2]!, 'base64url').toString().includes('/sm/Nameplate')) await held;
+    await route.fallback();
+  });
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.ph.is-pending')).toBeVisible();
+  await expect(page.locator('.hero__status')).toHaveText('Produktdaten werden geladen');
+  await expect(page.locator('.hero .sk--title')).toBeVisible();
+  await expect(page.locator('.hero__title')).toHaveCount(0);
+  await expect(page.locator('[data-test=hero-serial]')).toHaveCount(0);
+  release();
+  await expect(page.locator('.hero__title')).toHaveText('Base');
+  await expect(page.locator('[data-test=hero-serial]')).toHaveText(ITEM);
+  await expect(page.locator('.ph.is-pending')).toHaveCount(0);
+});
+
 test('Adressen des alten Viewers (/at/ und /aas?itemId=) führen auf das Produkt', async ({ page }) => {
   for (const path of [`/at/${ITEM}`, `/at/aas?itemId=${ITEM}`, `/aas?itemId=${ITEM}`]) {
     await page.goto(path);
@@ -76,59 +96,52 @@ test('Adressen des alten Viewers (/at/ und /aas?itemId=) führen auf das Produkt
   }
 });
 
-test('QR-Code allein unten links im Produktbild, Klick kopiert die Asset-ID', async ({ page, context }) => {
+test('Kopf Bühne: QR-Code mit Produkt-Link unter dem Bild, Klick kopiert den Link', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto(`/${ITEM}`);
-  const qr = page.locator('.hero__picture .hero__qr');
+  await expect(page.locator('.ph[data-variant=stage]')).toBeVisible();
+  const qr = page.locator('.hero__caption .hero__qr');
   await expect(qr).toBeVisible();
-  await expect(qr).toHaveAttribute('aria-label', 'Asset-ID kopieren');
-  await expect(qr).toHaveAttribute('data-corner', 'filled');
-  // kein Text neben dem QR-Code, kein Teilen
-  await expect(page.getByText('Produkt-Link')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Teilen' })).toHaveCount(0);
+  await expect(qr).toHaveAttribute('aria-label', 'Produktkennung kopieren');
+  // QR nicht über dem Bild, sondern darunter
   const p = (await page.locator('.hero__picture').boundingBox())!;
   const q = (await qr.boundingBox())!;
-  expect(q.x).toBeLessThan(p.x + p.width / 2);
-  expect(q.y + q.height).toBeLessThanOrEqual(p.y + p.height + 0.5);
-  expect(q.y).toBeGreaterThan(p.y + p.height / 2);
+  expect(q.y).toBeGreaterThanOrEqual(p.y + p.height - 0.5);
+  await expect(page.locator('.hero__link')).toContainText('Produkt-Link (ID-Link nach IEC 61406)');
   await qr.click();
   await expect(page.getByText('Link kopiert')).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://viewer-rc.test.dti.neoception.dev/at/VNDP77EV202504291');
   // rc liefert für dieses Asset 204 auf den Thumbnail-Aufruf, also Platzhalter
   await expect(page.locator('.hero__picture [data-test="product-placeholder"]')).toHaveAttribute('aria-label', 'Kein Produktbild verfügbar', { timeout: 60_000 });
-  // Download nur als Symbol
-  const dl = page.locator('[data-test=download]');
-  await expect(dl).toHaveAttribute('aria-label', 'Unterlagen herunterladen');
-  await expect(dl).toHaveText('');
+  await expect(page.locator('[data-test=download]')).toHaveText('Unterlagen herunterladen');
 });
 
-test('mobil: QR im Bild, Banner darunter, Download neben der Seriennummer, keine Fußleiste', async ({ page }) => {
+test('mobil: Bild oben, Banner unter dem Kopf, Kennzahlen darunter, kein seitlicher Überlauf', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/${ITEM}`);
   const picture = page.locator('.hero__picture');
-  const qr = picture.locator('.hero__qr');
-  await expect(qr).toBeVisible();
+  await expect(page.locator('.hero__title')).toHaveText('Base');
   const p = (await picture.boundingBox())!;
-  const q = (await qr.boundingBox())!;
+  const title = (await page.locator('.hero__title').boundingBox())!;
   const kv = (await page.locator('[data-test=banner]').boundingBox())!;
-  expect(p.height).toBeCloseTo(p.width, 0);
-  expect(q.y + q.height).toBeLessThanOrEqual(p.y + p.height + 0.5);
-  expect(kv.y).toBeGreaterThanOrEqual(p.y + p.height);
-  const serial = (await page.locator('.hero__serial').boundingBox())!;
-  const dl = (await page.locator('[data-test=download]').boundingBox())!;
-  expect(Math.abs(dl.y + dl.height - (serial.y + serial.height))).toBeLessThan(12);
+  const kpi = (await page.locator('.mkpi').first().boundingBox())!;
+  expect(title.y).toBeGreaterThan(p.y + p.height);
+  expect(kv.y).toBeGreaterThan(title.y);
+  expect(kpi.y).toBeGreaterThanOrEqual(kv.y + kv.height);
+  await page.evaluate(() => window.scrollTo(500, 0));
+  expect(await page.evaluate(() => window.scrollX)).toBe(0);
   await expect(page.locator('.mbar')).toHaveCount(0);
 });
 
 test('Sprache: Umschalter auf EN wechselt die Oberfläche und bleibt nach dem Neuladen', async ({ page }) => {
   await page.goto(`/${ITEM}`);
-  await expect(page.locator('.main__title')).toHaveText('Alles Wichtige zu Ihrem Produkt');
+  await expect(page.locator('.main__title')).toHaveText('Produktinformationen');
   await expect(page.getByText('Weitere folgt')).toHaveCount(0);
   await page.getByRole('button', { name: 'EN', exact: true }).first().click();
-  await expect(page.locator('.main__title')).toHaveText('Everything important about your product');
+  await expect(page.locator('.main__title')).toHaveText('Product information');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await page.reload();
-  await expect(page.locator('.main__title')).toHaveText('Everything important about your product');
+  await expect(page.locator('.main__title')).toHaveText('Product information');
   await page.getByRole('button', { name: 'DE', exact: true }).first().click();
 });
 
@@ -184,12 +197,16 @@ test('Branding-Farbe ändern und veröffentlichen wirkt im Viewer', async ({ pag
 
 test('unbekannte Item-ID ergibt eine verständliche Meldung', async ({ page }) => {
   await page.goto('/GIBTESNICHT123');
-  await expect(page.getByText('Zu dieser Kennung gibt es kein Produkt')).toBeVisible();
+  await expect(page.getByText('Zu GIBTESNICHT123 liegen keine Produktdaten vor')).toBeVisible();
+  await page.locator('[data-test=new-search]').click();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test('Kopfwerte und Kennzahl im Backoffice setzen: Entwurfsvorschau, dann veröffentlicht', async ({ page }) => {
   await login(page);
+  // alte Adresse „Inhalte“ führt auf „Kopf“
   await page.goto('/backoffice/inhalte');
+  await expect(page).toHaveURL(/backoffice\/kopf$/);
   const title = page.locator('[data-test=slot-title]');
   await title.getByRole('button', { name: 'Fester Text' }).click();
   await page.fill('#slot-title-en', 'Demo pump');
@@ -204,7 +221,7 @@ test('Kopfwerte und Kennzahl im Backoffice setzen: Entwurfsvorschau, dann veröf
   await expect(page.locator('.hero__title')).toHaveText('Demopumpe');
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__title')).toHaveText('Base');
-  await page.goto('/backoffice/inhalte');
+  await page.goto('/backoffice/kopf');
   await publish(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__title')).toHaveText('Demopumpe');
@@ -299,46 +316,169 @@ test('Standardansicht Experte: /<ItemID> zeigt die Experten-Ansicht, Business bl
   await publish(page);
 });
 
-test('Laden beim Aufklappen: erst nur Kopfquellen, der Rest beim Öffnen der Kachel', async ({ page }) => {
+/** Rahmen des Entwicklermodus öffnen: Mauszeiger an den rechten Rand */
+async function openDevPanel(page: Page) {
+  const vp = page.viewportSize()!;
+  await page.mouse.move(vp.width - 4, vp.height / 2);
+  await expect(page.locator('[data-test=dev-panel]')).toBeVisible();
+}
+
+test('Laden beim Aufklappen: erst nur Kopfquellen, der Rest beim Öffnen; Entwicklermodus zeigt die Aufrufe', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/ansichten');
   const saved = savedWith(page, '"loading":"onDemand"');
   await page.locator('[data-test=loading-mode]').getByText('Beim Aufklappen', { exact: true }).click();
   await saved;
+  const dev = savedWith(page, '"developer":{"enabled":true}');
+  await page.locator('[data-test=developer]').getByRole('switch').click();
+  await dev;
   await publish(page);
-  await page.goto(`/${ITEM}?aufrufe=1`);
-  const log = page.locator('[data-test=call-log]');
-  await expect(log).toBeVisible();
-  await expect(page.locator('.np .np__grid')).toBeVisible();
-  const head = log.locator('[data-test=call-log-row]', { hasText: 'Kopfquelle' });
-  await expect(head).toHaveCount(2);
-  await expect(head.first()).toContainText('/submodels/{https://viewer-rc.test.dti.neoception.dev/at/sm/');
-  await expect(log.locator('[data-test=call-log-row]', { hasText: 'Kachel aufgeklappt' })).toHaveCount(0);
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.np')).toHaveAttribute('data-state', 'ready');
+  await openDevPanel(page);
+  const calls = page.locator('[data-test=dev-call]');
+  // Kopf mit automatischen Werten; die Kennzahl Dokumente hat ein früherer Test durch einen AAS-Wert ersetzt.
+  // Also lädt sofort nur das Typenschild, die Dokumentation erst beim Aufklappen.
+  const head = calls.filter({ hasText: 'Kopf:' });
+  await expect(head).toHaveCount(1);
+  await expect(head).toContainText('Nameplate');
+  await expect(calls.filter({ hasText: 'Kachel aufgeklappt' })).toHaveCount(0);
+  await head.first().locator('.dev__row').click();
+  const detail = page.locator('[data-test=dev-call-detail]');
+  await expect(detail).toContainText('https://viewer-rc.test.dti.neoception.dev/at/sm/');
+  await expect(detail).toContainText('application/json');
+  await page.locator('[data-test=dev-tab-submodels]').click();
+  await expect(page.locator('[data-test=dev-submodel]', { hasText: 'US11381_Units' })).toContainText('nicht geladen');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-test=dev-panel]')).toHaveCount(0);
   const units = page.locator('[data-test=submodel-tile][data-submodel=US11381_Units]');
   const toggle = units.locator('[data-test=tile-toggle]');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(units).toContainText('Zum Laden aufklappen');
+  await expect(units).toContainText('Noch nicht geladen');
   await toggle.click();
   await expect(units.locator('.tree__row')).toHaveCount(5);
-  await expect(log.locator('[data-test=call-log-row]', { hasText: 'Kachel aufgeklappt' })).toHaveCount(1);
-  // zurück auf sofort laden
+  await openDevPanel(page);
+  await page.locator('[data-test=dev-tab-calls]').click();
+  await expect(calls.filter({ hasText: 'Kachel aufgeklappt' })).toHaveCount(1);
+  // zurück auf sofort laden, Entwicklermodus aus: kein Rahmen mehr
   await page.goto('/backoffice/ansichten');
   const back = savedWith(page, '"loading":"eager"');
   await page.locator('[data-test=loading-mode]').getByText('Sofort', { exact: true }).click();
   await back;
+  const off = savedWith(page, '"developer":{"enabled":false}');
+  await page.locator('[data-test=developer]').getByRole('switch').click();
+  await off;
   await publish(page);
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.hero__title')).toBeVisible();
+  await expect(page.locator('[data-test=dev-edge]')).toHaveCount(0);
 });
 
-test('Inhalte: Vorschau des Kopfbereichs folgt dem Entwurf', async ({ page }) => {
+test('Kopf: Vorschau mit Beispiel und Test-Asset folgt dem Entwurf, Variante wirkt im Viewer', async ({ page }) => {
   await login(page);
-  await page.goto('/backoffice/inhalte');
+  await page.goto('/backoffice/kopf');
+  const card = page.locator('[data-test=header-preview-card]');
   const preview = page.locator('[data-testid=header-preview]');
-  await page.locator('[data-test=load-test-asset]').click();
-  await expect(page.locator('[data-test=header-preview-card]')).toContainText(`Test-Asset ${ITEM}`);
+  // ohne Wahl zeigt die Vorschau das Beispiel, jedes Feld gefüllt
+  await expect(preview.locator('.hero__line')).toContainText('Musterwerk GmbH');
+  await card.locator('[data-test=preview-test]').click();
+  await expect(card.locator('[data-test=preview-note]')).toContainText(ITEM);
   await expect(preview.locator('.hero__serial-value')).toHaveText(ITEM);
   await expect(preview.locator('.hero__line')).toContainText('VoltaNova GmbH');
   await page.fill('#slot-title-de', 'Vorschaupumpe');
   await expect(preview.locator('.hero__title')).toHaveText('Vorschaupumpe');
   await page.getByRole('button', { name: 'Mobil' }).first().click();
   await expect(preview.locator('.mkpi').first()).toBeVisible();
+  const saved = savedWith(page, '"variant":"band"');
+  await page.locator('[data-test=variant-header-band]').click();
+  await saved;
+  await expect(preview.locator('.ph[data-variant]')).toHaveAttribute('data-variant', 'band');
+  await publish(page);
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.ph[data-variant=band]')).toBeVisible();
+  await expect(page.locator('.hero__title')).toHaveText('Vorschaupumpe');
+});
+
+test('Kacheln: Variante je Spezialkachel im Backoffice wählen, Viewer zeigt sie', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/kacheln');
+  const card = page.locator('[data-test=tiles-handover]');
+  await expect(page.locator('[data-testid=tile-preview-handover] [data-variant=grouped]')).toBeVisible();
+  const saved = savedWith(page, '"handover":"library"');
+  await card.locator('[data-test=variant-handover-library]').click();
+  await saved;
+  await expect(page.locator('[data-testid=tile-preview-handover] [data-variant=library]')).toBeVisible();
+  await publish(page);
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('#dokumente')).toHaveAttribute('data-variant', 'library');
+  await expect(page.locator('#dokumente [data-test=document]')).toHaveCount(2);
+});
+
+test('Kachel- und Listenansicht: Vorgabe aus dem Backoffice, Umschalter, Kachel öffnet über volle Breite', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/ansichten');
+  const saved = savedWith(page, '"default":"tiles"');
+  await page.locator('[data-test=layout-default-tiles]').click();
+  await saved;
+  await publish(page);
+  await page.goto(`/${ITEM}`);
+  const stack = page.locator('.stack');
+  await expect(stack).toHaveAttribute('data-layout', 'tiles');
+  const units = page.locator('[data-test=submodel-tile][data-submodel=US11381_Units]');
+  const before = (await units.boundingBox())!;
+  const full = (await stack.boundingBox())!;
+  expect(before.width).toBeLessThan(full.width / 2);
+  await units.locator('[data-test=tile-toggle]').click();
+  await expect(units.locator('.tree__row')).toHaveCount(5);
+  expect((await units.boundingBox())!.width).toBeCloseTo(full.width, 0);
+  // Wahl des Besuchers gilt, auch nach dem Neuladen
+  await page.locator('[data-test=layout-list]').click();
+  await expect(stack).toHaveAttribute('data-layout', 'list');
+  await page.reload();
+  await expect(page.locator('.stack')).toHaveAttribute('data-layout', 'list');
+  // nur eine Darstellung angeboten: kein Umschalter
+  await page.goto('/backoffice/ansichten');
+  const one = savedWith(page, '"tiles":false');
+  await page.locator('[data-test=layouts]').getByRole('switch', { name: /Kacheln/ }).click();
+  await one;
+  await publish(page);
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.stack')).toHaveAttribute('data-layout', 'list');
+  await expect(page.locator('[data-test=layout-tiles]')).toHaveCount(0);
+  await page.goto('/backoffice/ansichten');
+  const both = savedWith(page, '"tiles":true');
+  await page.locator('[data-test=layouts]').getByRole('switch', { name: /Kacheln/ }).click();
+  await both;
+  // Abschalten der Kacheln hat die Vorgabe auf Liste gesetzt; sie bleibt es nach dem Wiedereinschalten
+  await expect(page.locator('[data-test=layout-default-list]')).toHaveAttribute('aria-checked', 'true');
+  await publish(page);
+});
+
+test('Symbol einer semanticId zuordnen: Kachel zeigt es', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/symbole');
+  await page.locator('[data-test=icon-add]').click();
+  const row = page.locator('[data-test=icon-row]').last();
+  await row.getByRole('combobox', { name: 'semanticId' }).fill('https://neoception.com/test/us11381/sm/Units/semantic');
+  // eine neue Zeile öffnet das Auswahlraster gleich mit
+  const factory = await row.locator('[data-icon=factory] path').getAttribute('d');
+  const saved = savedWith(page, '"icon":"factory"');
+  await row.locator('[data-icon=factory]').click();
+  await saved;
+  await publish(page);
+  await page.goto(`/${ITEM}`);
+  const units = page.locator('[data-test=submodel-tile][data-submodel=US11381_Units]');
+  await expect(units.locator('.ts__icon path').first()).toHaveAttribute('d', factory!);
+});
+
+test('„Powered by AXON“ in den Einstellungen ausblenden', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/branding');
+  const saved = savedWith(page, '"poweredBy":false');
+  await page.locator('[data-test=powered-by-card]').getByRole('switch').click();
+  await saved;
+  await publish(page);
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.hero__title')).toBeVisible();
+  await expect(page.getByText('Powered by AXON')).toHaveCount(0);
 });

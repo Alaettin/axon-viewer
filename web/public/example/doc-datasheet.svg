@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="340" viewBox="0 0 240 340">
+  <rect width="240" height="340" fill="#fff"/>
+  <rect width="240" height="8" fill="#00a587"/>
+  <rect x="28" y="36" width="28" height="28" rx="4" fill="#1c5db3"/>
+  <text x="28" y="96" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#1b1d26">Datenblatt</text>
+  <g fill="#d9dbe0"><rect x="28" y="120" width="184" height="8" rx="2"/><rect x="28" y="140" width="164" height="8" rx="2"/><rect x="28" y="160" width="176" height="8" rx="2"/><rect x="28" y="180" width="120" height="8" rx="2"/><rect x="28" y="212" width="184" height="8" rx="2"/><rect x="28" y="232" width="150" height="8" rx="2"/><rect x="28" y="252" width="170" height="8" rx="2"/></g><rect x="28" y="280" width="90" height="40" rx="2" fill="#efefef"/>
+</svg>

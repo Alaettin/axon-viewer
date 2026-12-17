@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { createAasApi } from '../api/aasApi';
 import type { AssetAdministrationShell, Submodel } from '../domain/aasTypes';
 import { useAdminStore } from '../di/inject';
@@ -12,6 +12,13 @@ export function useTestAsset() {
   const loading = ref(false);
   const error = ref<string | null>(null);
   const loadedFor = ref<string | null>(null);
+  /** Produktbild als Objekt-URL, wie im Viewer */
+  const thumbnailUrl = ref<string>();
+  const dropThumbnail = () => {
+    if (thumbnailUrl.value) URL.revokeObjectURL(thumbnailUrl.value);
+    thumbnailUrl.value = undefined;
+  };
+  onBeforeUnmount(dropThumbnail);
 
   async function load() {
     const s = server.value;
@@ -25,7 +32,12 @@ export function useTestAsset() {
       const api = createAasApi(s);
       const loadedShell = (await api.shell(s.testItemId)).data;
       const ids = (loadedShell.submodels ?? []).map((r) => r.keys?.find((k) => k.type === 'Submodel')?.value ?? r.keys?.[0]?.value).filter((id): id is string => !!id);
-      const settled = await Promise.allSettled(ids.map((id) => api.submodel(id, undefined, 'Backoffice-Testasset')));
+      const [settled, thumb] = await Promise.all([
+        Promise.allSettled(ids.map((id) => api.submodel(id, undefined, 'Backoffice-Testasset'))),
+        api.thumbnail(s.testItemId).catch(() => null),
+      ]);
+      dropThumbnail();
+      if (thumb) thumbnailUrl.value = URL.createObjectURL(thumb);
       shell.value = loadedShell;
       submodels.value = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value.data] : []));
       loadedFor.value = s.testItemId;
@@ -36,5 +48,5 @@ export function useTestAsset() {
     }
   }
 
-  return { shell, submodels, loading, error, loadedFor, load, testItemId: computed(() => server.value.testItemId) };
+  return { shell, submodels, thumbnailUrl, loading, error, loadedFor, load, testItemId: computed(() => server.value.testItemId) };
 }

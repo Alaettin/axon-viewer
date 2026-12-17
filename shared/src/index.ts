@@ -4,3 +4,4 @@ export * from './theme';
 export * from './aasId';
 export * from './defaults';
 export * from './validation';
+export * from './icons';

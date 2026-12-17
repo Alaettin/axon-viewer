@@ -1,31 +1,34 @@
 <script setup lang="ts">
 /**
- * Hülle jeder Kachel der Business-Ansicht: Kopf als Knopf zum Auf- und Zuklappen,
- * Inhalt mit weichem Höhenübergang, Einblenden beim Scrollen, Lade- und Fehlerzustand.
- * Der Inhalt wird erst beim ersten Aufklappen gebaut und bleibt danach stehen.
+ * Hülle jeder Kachel der Business-Ansicht, in zwei Darstellungen:
+ * list  = Akkordeon, Kopf als Knopf zum Auf- und Zuklappen;
+ * tiles = geschlossen kompakte Rasterkachel (Symbol, Titel, „+“), geöffnet über die volle Zeile.
+ * Der Kopf sagt immer, woran man ist: noch nicht geladen, wird geladen, nicht verfügbar oder Kurzwert.
+ * Der Inhalt wird erst beim ersten Öffnen gebaut und bleibt danach stehen.
+ * Container „tile“: Varianten passen sich der Breite der Kachel an, nicht dem Fenster (Vorschau im Backoffice).
  */
 import { computed, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { mdiAlertCircleOutline, mdiPlus } from '@mdi/js';
 import { provideTileVisible, useReveal } from '../../composables/useMotion';
 
 const props = withDefaults(
   defineProps<{
     title: string;
     sub?: string;
+    /** SVG-Pfad (MDI) des Symbols aus der Symbolzuordnung */
     icon?: string;
-    tone?: 'blue' | 'green' | 'violet';
     /** Kurzwert rechts im Kopf, z. B. „12 Dokumente“ */
     summary?: string;
     state?: 'idle' | 'loading' | 'error' | 'ready';
     error?: string;
     /** Spezialkachel: Akzentlinie in Primärfarbe */
     special?: boolean;
-    /** Kachel auf der Hero-Fläche (CO₂) */
-    inverse?: boolean;
+    layout?: 'list' | 'tiles';
     /** Position in der Liste, für das gestaffelte Einblenden */
     index?: number;
   }>(),
-  { state: 'ready', index: 0, tone: 'green' },
+  { state: 'ready', index: 0, layout: 'list' },
 );
 const open = defineModel<boolean>('open', { default: true });
 const emit = defineEmits<{ retry: [] }>();
@@ -39,42 +42,67 @@ watch(open, (o) => {
   if (o) everOpen.value = true;
 });
 const visible = computed(() => revealed.value && open.value && props.state === 'ready');
-// Bauteile im Inhalt (CountUp) lesen es per inject, die Kachel selbst über die Slot-Eigenschaft `visible`
+// Bauteile im Inhalt (CountUp) lesen es per inject
 provideTileVisible(visible);
 const delay = computed(() => `${Math.min(props.index, 6) * 70}ms`);
+const compact = computed(() => props.layout === 'tiles' && !open.value);
+const status = computed(() => (props.state === 'idle' ? t('standard.tile.notLoaded') : props.state === 'error' ? t('standard.tile.unavailable') : undefined));
 </script>
 
 <template>
   <article
     ref="root"
     class="tile ts"
-    :class="{ 'is-open': open, 'is-special': special, 'is-inverse': inverse, 'is-revealed': revealed }"
+    :class="[`is-${layout}`, { 'is-open': open, 'is-compact': compact, 'is-special': special, 'is-revealed': revealed }]"
     :style="{ '--ts-delay': delay }"
     :data-state="state"
+    :aria-busy="state === 'loading' || undefined"
   >
-    <h3 class="ts__h">
+    <!-- Rasterkachel, geschlossen -->
+    <h3 v-if="compact" class="ts__h">
+      <button type="button" class="ts__card" :aria-expanded="false" :aria-controls="bodyId" data-test="tile-toggle" @click="open = true">
+        <span class="ts__card-top">
+          <span v-if="icon" class="ts__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="icon" /></svg></span>
+          <span class="ts__plus" aria-hidden="true"><svg viewBox="0 0 24 24"><path :d="mdiPlus" /></svg></span>
+        </span>
+        <span class="ts__card-text">
+          <span class="ts__title">{{ title }}</span>
+          <span v-if="state === 'loading'" class="ts__state is-loading"><span class="ts__spin" />{{ t('standard.tile.loading') }}</span>
+          <span v-else-if="state === 'error'" class="ts__state is-error">{{ status }}</span>
+          <span v-else class="ts__sub">{{ summary ?? sub }}</span>
+        </span>
+      </button>
+    </h3>
+
+    <!-- Kopf der Liste und der geöffneten Rasterkachel -->
+    <h3 v-else class="ts__h">
       <button type="button" class="ts__head" :aria-expanded="open" :aria-controls="bodyId" data-test="tile-toggle" @click="open = !open">
-        <span v-if="icon" class="icon-tile" :class="`is-${tone}`"><img :src="icon" alt="" /></span>
+        <span v-if="icon" class="ts__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="icon" /></svg></span>
         <span class="ts__text">
           <span class="ts__title">{{ title }}</span>
           <span v-if="sub" class="ts__sub">{{ sub }}</span>
         </span>
-        <span v-if="state === 'loading'" class="ts__status">
-          <v-progress-circular indeterminate size="18" width="2" />
-          <span class="sr">{{ t('common.loading') }}</span>
+        <span v-if="state === 'loading'" class="ts__state is-loading"><span class="ts__spin" />{{ t('standard.tile.loading') }}</span>
+        <span v-else-if="state === 'error'" class="ts__state is-error">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiAlertCircleOutline" /></svg>{{ status }}
         </span>
+        <span v-else-if="state === 'idle'" class="ts__state">{{ status }}</span>
         <span v-else-if="summary" class="ts__summary">{{ summary }}</span>
         <slot name="end" />
+        <span v-if="layout === 'tiles'" class="ts__close">{{ t('standard.tile.close') }}</span>
         <span class="ts__chev" aria-hidden="true" />
       </button>
     </h3>
+
     <div :id="bodyId" class="ts__body" :inert="!open || undefined">
       <div class="ts__clip">
         <div class="ts__inner">
-          <p v-if="state === 'loading'" class="ts__note">{{ t('standard.tile.loading') }}</p>
-          <div v-else-if="state === 'error'" class="ts__note is-error">
-            <span>{{ t('standard.tile.failed', { detail: error ?? '' }) }}</span>
-            <button type="button" class="ts__retry" @click="emit('retry')">{{ t('common.retry') }}</button>
+          <div v-if="state === 'loading'" class="ts__skeleton" aria-hidden="true">
+            <div v-for="n in 6" :key="n"><span class="av-sk" :style="{ width: `${30 + ((n * 17) % 30)}%` }" /><span class="av-sk" :style="{ width: `${50 + ((n * 13) % 35)}%` }" /></div>
+          </div>
+          <div v-else-if="state === 'error'" class="ts__failed">
+            <p>{{ t('standard.tile.failed') }}<span v-if="error" class="ts__detail"> {{ error }}</span></p>
+            <button type="button" class="av-pill is-ghost" data-test="tile-retry" @click="emit('retry')">{{ t('common.retry') }}</button>
           </div>
           <slot v-else-if="everOpen && state === 'ready'" :visible="visible" />
         </div>
@@ -85,15 +113,16 @@ const delay = computed(() => `${Math.min(props.index, 6) * 70}ms`);
 
 <style scoped>
 .ts {
+  container: tile / inline-size;
   position: relative;
   min-width: 0;
   overflow: hidden;
-  /* Einblenden beim Scrollen */
+  /* Einblenden beim Scrollen (Rückfall nach 600 ms in useReveal) */
   opacity: 0;
-  translate: 0 28px;
+  translate: 0 20px;
   transition:
-    opacity 560ms var(--av-ease) var(--ts-delay),
-    translate 560ms var(--av-ease) var(--ts-delay),
+    opacity 480ms var(--av-ease) var(--ts-delay),
+    translate 480ms var(--av-ease) var(--ts-delay),
     transform 240ms var(--av-ease),
     box-shadow 240ms var(--av-ease);
 }
@@ -101,46 +130,61 @@ const delay = computed(() => `${Math.min(props.index, 6) * 70}ms`);
   opacity: 1;
   translate: 0 0;
 }
-/* Akzentlinie: wächst beim Einblenden, wird beim Überfahren kräftiger */
+.ts.is-open {
+  box-shadow: 0 8px 24px rgba(27, 29, 38, 0.1);
+}
+.ts.is-tiles.is-open {
+  grid-column: 1 / -1;
+}
+/* Akzentlinie geöffneter Spezialkacheln */
 .ts.is-special::before {
   content: '';
   position: absolute;
   inset: 0 0 auto 0;
-  height: 3px;
+  height: 2px;
   background: var(--av-primary);
   transform: scaleX(0);
   transform-origin: left;
-  transition:
-    transform 700ms var(--av-ease) calc(var(--ts-delay) + 200ms),
-    height 200ms var(--av-ease);
+  transition: transform 600ms var(--av-ease) 120ms;
+  z-index: 1;
 }
-.ts.is-special.is-revealed::before {
+.ts.is-special.is-open::before {
   transform: scaleX(1);
-}
-.ts.is-special:hover::before {
-  height: 5px;
-}
-.ts:hover {
-  box-shadow: 0 14px 36px rgba(27, 29, 38, 0.12);
-}
-.ts.is-inverse {
-  --av-text: var(--av-on-hero);
-  --av-muted: color-mix(in srgb, var(--av-on-hero) 78%, transparent);
-  --av-line: color-mix(in srgb, var(--av-on-hero) 24%, transparent);
-  --av-line-strong: color-mix(in srgb, var(--av-on-hero) 40%, transparent);
-  --av-link: var(--av-on-hero);
-  --av-link-hover: var(--av-on-hero);
-  background: var(--av-hero);
-  color: var(--av-on-hero);
-}
-.ts.is-inverse.is-special::before {
-  background: color-mix(in srgb, var(--av-primary) 80%, var(--av-on-hero));
 }
 
 .ts__h {
   margin: 0;
   font: inherit;
 }
+.ts__icon {
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 4px;
+  background: var(--av-primary-tint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ts__icon svg {
+  width: 26px;
+  height: 26px;
+  fill: var(--av-link);
+}
+.ts__title {
+  font-family: var(--av-font-heading);
+  font-size: 20px;
+  font-weight: var(--av-heading-weight);
+  line-height: 1.25;
+  color: var(--av-text);
+  overflow-wrap: anywhere;
+}
+.ts__sub {
+  font-size: 14px;
+  color: var(--av-muted);
+}
+
+/* Liste und geöffnete Kachel */
 .ts__head {
   all: unset;
   box-sizing: border-box;
@@ -149,14 +193,12 @@ const delay = computed(() => `${Math.min(props.index, 6) * 70}ms`);
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 24px 32px;
+  padding: 20px 32px;
 }
-.ts__head:focus-visible {
+.ts__head:focus-visible,
+.ts__card:focus-visible {
   outline: 2px solid var(--av-hero);
   outline-offset: -4px;
-}
-.ts.is-inverse .ts__head:focus-visible {
-  outline-color: var(--av-on-hero);
 }
 .ts__text {
   flex: 1 1 auto;
@@ -165,35 +207,51 @@ const delay = computed(() => `${Math.min(props.index, 6) * 70}ms`);
   flex-direction: column;
   gap: 2px;
 }
-.ts__title {
-  font-family: var(--av-font-heading);
-  font-size: 22px;
-  font-weight: var(--av-heading-weight);
-  line-height: 1.2;
-  color: var(--av-text);
-  overflow-wrap: anywhere;
-}
-.ts__sub {
-  font-size: calc(var(--av-base-size) - 2px);
-  color: var(--av-muted);
-}
-.ts__summary {
+.ts__summary,
+.ts__state,
+.ts__close {
   flex: 0 0 auto;
   font-size: 13px;
+  white-space: nowrap;
+}
+.ts__summary {
   font-weight: 600;
   padding: 5px 12px;
   border-radius: 999px;
   background: var(--av-primary-tint);
-  color: var(--av-text);
-  white-space: nowrap;
 }
-.ts.is-inverse .ts__summary {
-  background: color-mix(in srgb, var(--av-on-hero) 16%, transparent);
-}
-.ts__status {
-  flex: 0 0 auto;
+.ts__state {
   display: inline-flex;
-  color: var(--av-primary);
+  align-items: center;
+  gap: 8px;
+  color: var(--av-muted);
+}
+.ts__state.is-loading {
+  color: var(--av-link);
+}
+.ts__state.is-error {
+  color: #c93c3c;
+}
+.ts__state svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.ts__spin {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--av-primary-tint);
+  border-top-color: var(--av-primary);
+  border-radius: 50%;
+  animation: ts-spin 0.9s linear infinite;
+}
+@keyframes ts-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+.ts__close {
+  color: var(--av-muted);
 }
 .ts__chev {
   flex: 0 0 auto;
@@ -221,8 +279,60 @@ const delay = computed(() => `${Math.min(props.index, 6) * 70}ms`);
 .ts__head:hover .ts__chev {
   background: var(--av-primary-tint);
 }
-.ts.is-inverse .ts__head:hover .ts__chev {
-  background: color-mix(in srgb, var(--av-on-hero) 14%, transparent);
+
+/* Rasterkachel geschlossen */
+.ts.is-compact:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(27, 29, 38, 0.1);
+}
+.ts__card {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  width: 100%;
+  min-height: 200px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.ts__card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.ts__plus {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--av-line-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background 160ms var(--av-ease),
+    border-color 160ms var(--av-ease);
+}
+.ts__plus svg {
+  width: 22px;
+  height: 22px;
+  fill: var(--av-text);
+}
+.ts__card:hover .ts__plus {
+  background: var(--av-primary);
+  border-color: var(--av-primary);
+}
+.ts__card:hover .ts__plus svg {
+  fill: var(--av-on-primary);
+}
+.ts__card-text {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ts.is-compact .ts__body {
+  display: none;
 }
 
 /* Auf- und Zuklappen über die Zeilenhöhe: 0fr → 1fr */
@@ -250,46 +360,89 @@ const delay = computed(() => `${Math.min(props.index, 6) * 70}ms`);
   opacity: 1;
   transition-delay: 120ms;
 }
-.ts__note {
-  margin: 0;
-  font-size: 14px;
-  color: var(--av-muted);
+.ts__skeleton {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--av-line);
+}
+.ts__skeleton > div {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
+}
+.ts__skeleton .av-sk:first-child {
+  height: 12px;
+}
+.ts__skeleton .av-sk:last-child {
+  height: 18px;
+}
+.ts__failed {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--av-line);
 }
-.ts__note.is-error {
-  color: #c93c3c;
+.ts__failed p {
+  margin: 0;
+  flex: 1 1 280px;
+  font-size: 15px;
 }
-.ts__retry {
-  all: unset;
-  cursor: pointer;
-  font-weight: 600;
-  color: var(--av-link);
-}
-.ts__retry:focus-visible {
-  outline: 2px solid var(--av-hero);
-  outline-offset: 2px;
+.ts__detail {
+  color: var(--av-muted);
+  font-size: 13px;
 }
 
-@media (max-width: 759px) {
+@container tile (max-width: 600px) {
   .ts__head {
-    padding: 18px 20px;
+    padding: 16px 20px;
     gap: 12px;
   }
+  .ts__icon {
+    width: 40px;
+    height: 40px;
+  }
+  .ts__icon svg {
+    width: 22px;
+    height: 22px;
+  }
   .ts__title {
-    font-size: 18px;
+    font-size: 17px;
   }
   .ts__sub {
     font-size: 13px;
   }
-  .ts__summary {
+  .ts__summary,
+  .ts__close {
     display: none;
   }
   .ts__inner {
     padding: 0 20px 22px;
     gap: 16px;
+  }
+  .ts__card {
+    min-height: 0;
+    padding: 16px;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+  .ts__card-top {
+    display: contents;
+  }
+  .ts__card-text {
+    margin: 0;
+    flex: 1;
+    order: 1;
+  }
+  .ts__plus {
+    order: 2;
+  }
+  .ts__skeleton {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -303,6 +456,9 @@ const delay = computed(() => `${Math.min(props.index, 6) * 70}ms`);
   }
   .ts {
     translate: none;
+  }
+  .ts__spin {
+    animation: none;
   }
 }
 </style>

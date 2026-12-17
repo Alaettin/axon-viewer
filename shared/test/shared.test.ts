@@ -89,13 +89,13 @@ describe('Vorlagen und Vorgaben', () => {
 
   it('weist Konfiguration ohne Ansicht ab', () => {
     const cfg = defaultConfig();
-    cfg.views = { business: false, expert: false, default: 'business', loading: 'eager' };
+    cfg.views = { ...cfg.views, business: false, expert: false, default: 'business' };
     expect(viewerConfigSchema.safeParse(cfg).success).toBe(false);
   });
 
   it('weist eine abgeschaltete Standardansicht ab', () => {
     const cfg = defaultConfig();
-    cfg.views = { business: true, expert: false, default: 'expert', loading: 'eager' };
+    cfg.views = { ...cfg.views, business: true, expert: false, default: 'expert' };
     expect(viewerConfigSchema.safeParse(cfg).success).toBe(false);
   });
 });
@@ -138,14 +138,57 @@ describe('Migration älterer Konfigurationen', () => {
     const cfg = viewerConfigSchema.parse(alt);
     expect(cfg.footer.poweredBy).toBe(false);
     expect(cfg.footer.enabled).toBe(false);
-    expect(cfg.views).toEqual({ business: true, expert: true, default: 'business', loading: 'eager' });
+    expect(cfg.views).toEqual({ business: true, expert: true, default: 'business', loading: 'eager', layouts: { tiles: true, list: true, default: 'list' } });
     expect(cfg.header.title).toEqual({ mode: 'auto' });
     expect(cfg.tiles.nameplate[0]).toBe('https://admin-shell.io/idta/cds/nameplate/4');
   });
 
   it('macht aus der Standard-Ansicht die Business-Ansicht und wählt die Vorgabe passend', () => {
     const cfg = viewerConfigSchema.parse({ ...alt, views: { standard: false, expert: true } });
-    expect(cfg.views).toEqual({ business: false, expert: true, default: 'expert', loading: 'eager' });
+    expect(cfg.views).toEqual({ business: false, expert: true, default: 'expert', loading: 'eager', layouts: { tiles: true, list: true, default: 'list' } });
+  });
+
+  // Stand Runde 4 (17.12.2026): ohne Kopfvariante, Kachelvarianten, Darstellung, Entwicklermodus, Symbole
+  it('ergänzt Gestaltungen, Darstellung, Entwicklermodus und Symbole mit den Vorgaben', () => {
+    const r4 = { ...defaultConfig() } as Record<string, unknown>;
+    const { variant: _v, ...header } = defaultConfig().header;
+    const { layouts: _l, ...views } = defaultConfig().views;
+    r4.header = header;
+    r4.views = views;
+    delete r4.tileVariants;
+    delete r4.developer;
+    delete r4.icons;
+    const cfg = viewerConfigSchema.parse(r4);
+    expect(cfg.header.variant).toBe('stage');
+    expect(cfg.views.layouts).toEqual({ tiles: true, list: true, default: 'list' });
+    expect(cfg.tileVariants).toEqual({ nameplate: 'card', technical: 'keyfigures', handover: 'grouped', carbon: 'bar' });
+    expect(cfg.developer).toEqual({ enabled: false });
+    expect(cfg.icons.default).toBe('cube');
+    expect(cfg.icons.bySemanticId).toContainEqual({ semanticId: '0173-1#01-AHE582#003', icon: 'bell-alert' });
+    expect(cfg.icons.bySemanticId).toContainEqual({ semanticId: 'https://admin-shell.io/idta/nameplate/3/0/Nameplate', icon: 'id-card' });
+  });
+
+  it('weist unbekannte Symbole und abgeschaltete Standarddarstellung ab', () => {
+    const cfg = defaultConfig();
+    expect(viewerConfigSchema.safeParse({ ...cfg, icons: { ...cfg.icons, default: 'rakete' } }).success).toBe(false);
+    expect(viewerConfigSchema.safeParse({ ...cfg, views: { ...cfg.views, layouts: { tiles: false, list: true, default: 'tiles' } } }).success).toBe(false);
+    expect(viewerConfigSchema.safeParse({ ...cfg, icons: { ...cfg.icons, bySemanticId: [{ semanticId: 'x', icon: 'rakete' }] } }).success).toBe(false);
+  });
+
+  it('verwirft leere und wiederholte Symbolzeilen, statt den Entwurf abzuweisen', () => {
+    const cfg = defaultConfig();
+    const rows = [
+      { semanticId: 'urn:a', icon: 'leaf' },
+      { semanticId: '  ', icon: 'cube' },
+      { semanticId: 'urn:a ', icon: 'chip' },
+      { semanticId: 'urn:b', icon: 'chip' },
+    ];
+    const r = viewerConfigSchema.safeParse({ ...cfg, icons: { default: 'cube', bySemanticId: rows } });
+    expect(r.success).toBe(true);
+    expect(r.data!.icons.bySemanticId).toEqual([
+      { semanticId: 'urn:a', icon: 'leaf' },
+      { semanticId: 'urn:b', icon: 'chip' },
+    ]);
   });
 });
 

@@ -3,7 +3,7 @@ import { useQueries, useQuery } from '@tanstack/vue-query';
 import { createAasApi, type RawResponse } from '../api/aasApi';
 import { isNotFound } from '../domain/aasErrors';
 import type { Submodel } from '../domain/aasTypes';
-import { hintFor, isHeaderSource, type SubmodelHint } from '../domain/submodelHint';
+import { headerUses, hintFor, type SubmodelHint } from '../domain/submodelHint';
 import { usePublicConfig } from './usePublicConfig';
 
 export interface SubmodelResult {
@@ -45,7 +45,8 @@ export function useAsset(itemId: Ref<string>, opts: { view: 'business' | 'expert
   const reasonFor = (h: SubmodelHint): string | null => {
     if (opts.view === 'expert') return 'Experten-Ansicht';
     if (!onDemand.value) return 'Sofort laden';
-    if (isHeaderSource(h, config.value.header)) return 'Kopfquelle';
+    const uses = headerUses(h, config.value.header);
+    if (uses.length) return `Kopf: ${uses.join(', ')}`;
     return requested.value.has(h.id) ? 'Kachel aufgeklappt' : null;
   };
 

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="340" viewBox="0 0 240 340">
+  <rect width="240" height="340" fill="#fff"/>
+  <rect width="240" height="8" fill="#5e606c"/>
+  <rect x="28" y="36" width="28" height="28" rx="4" fill="#1c5db3"/>
+  <text x="28" y="96" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#1b1d26">Maßzeichnung</text>
+  <rect x="60" y="120" width="120" height="150" fill="none" stroke="#5e606c" stroke-width="2"/><path d="M60 290h120M60 284v12M180 284v12M196 120v150M190 120h12M190 270h12" stroke="#5e606c" stroke-width="1.5"/><circle cx="120" cy="160" r="14" fill="none" stroke="#5e606c" stroke-width="2"/>
+</svg>

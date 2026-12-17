@@ -17,6 +17,7 @@ import {
   matches,
   pickLang,
   semanticIdOf,
+  unitOf,
   type SemanticMatcher,
 } from './aasHelpers';
 import { buildDataTree, readableValue, type DataNode } from './dataTree';
@@ -27,6 +28,16 @@ export interface Field {
   key: string;
   label?: string;
   value: string;
+  /** ECLASS-Kennung (IRDI) des Merkmals, falls die AAS sie trägt */
+  eclass?: string;
+}
+
+/** Eckwert der Technischen Daten; Bereich nur bei Zahlen mit Unter- und Obergrenze */
+export interface Highlight {
+  key: 'protection' | 'sil' | 'temperature' | 'voltage';
+  label: string;
+  value: string;
+  range?: { min: number; max: number; unit?: string };
 }
 
 export interface Marking {
@@ -50,6 +61,8 @@ export interface DocumentItem {
   /** VDI-2770-Klasse, z. B. 02-01 */
   classId?: string;
   className?: string;
+  /** Sprachfassungen mit eigener Datei (weitere Dokumentversionen); nur, wenn es mehr als eine gibt */
+  files?: { language: string; href: string }[];
 }
 
 export interface CarbonPart {
@@ -71,7 +84,8 @@ export interface StandardModel {
     /** erste und zweite Angabe über dem Titel (Vorgabe: Hersteller, Produktfamilie) */
     manufacturer?: string;
     family?: string;
-    designation: string;
+    /** fehlt nur, solange eine Kopfquelle noch lädt */
+    designation?: string;
     /** leer, wenn das Backoffice die Seriennummer ausblendet */
     serial?: string;
     productLink?: string;
@@ -80,6 +94,8 @@ export interface StandardModel {
     /** Instance oder Type, steuert die Ecke des ID-Link-Rahmens */
     assetKind?: string;
     thumbnailUrl?: string;
+    /** eine Kopfquelle lädt noch: fehlende Werte als Platzhalter zeigen, nicht ersetzen */
+    pending?: boolean;
   };
   kpis: ResolvedKpi[];
   nameplate?: WithTree & { logo?: string; fields: Field[]; address?: string; markings: Marking[] };
@@ -89,6 +105,8 @@ export interface StandardModel {
     classifications: { system: string; classId: string; name?: string }[];
     groups: { title: string; items: Field[] }[];
     images: string[];
+    /** bis zu vier Eckwerte in fester Reihenfolge: Schutzart, SIL, Temperatur, Versorgung */
+    highlights: Highlight[];
   };
   documents?: WithTree & { items: DocumentItem[]; total: number };
   carbon?: WithTree & {
@@ -113,6 +131,8 @@ export interface BuildContext {
   header?: HeaderSettings;
   /** semanticIds der Spezialkacheln; ohne Angabe alle bekannten IDTA-Fassungen */
   tiles?: TileSettings;
+  /** Kopfquellen laden noch: keine Ersatzwerte (idShort, Item-ID) einsetzen */
+  headerPending?: boolean;
 }
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\/+$/, '');
@@ -270,12 +290,31 @@ function buildTechnical(sm: Submodel, ctx: BuildContext): { model: NonNullable<S
 
   // Eigenschaftsbereiche (2.0: Liste TechnicalPropertyAreas, 1.2: Kollektion TechnicalProperties)
   const areas = els.filter((e) => isContainer(e) && !TECH_META.some((n) => new RegExp(`^${n}`, 'i').test(e.idShort ?? '')));
+  const found: Partial<Record<Highlight['key'], Highlight>> = {};
+  const temp: { min?: number; max?: number; unit?: string; minText?: string; maxText?: string } = {};
   const add = (group: { title: string; items: Field[] }, el: SubmodelElement, value: string) => {
     const label = labelOf(el, ctx.locale);
     if (seen.has(label.toLowerCase())) return;
     seen.add(label.toLowerCase());
+    const probe = `${label} ${el.idShort ?? ''}`;
     if (!protection && (matches(el, PROTECTION) || /degree.?of.?protection|schutzart/i.test(label))) protection = value;
-    const f = { key: el.idShort ?? label, label, value };
+    if (protection === value && !found.protection) found.protection = { key: 'protection', label, value };
+    if (!found.sil && /\bSIL\b|safety.?integrity|sicherheitsintegrit/i.test(probe)) found.sil = { key: 'sil', label, value };
+    if (!found.voltage && /supply.?voltage|versorgungsspannung|rated.?voltage|bemessungsspannung|operating.?voltage|betriebsspannung/i.test(probe)) found.voltage = { key: 'voltage', label, value };
+    if (/temperat/i.test(probe)) {
+      if (el.modelType === 'Range' && !found.temperature) {
+        const min = Number(el.min);
+        const max = Number(el.max);
+        found.temperature = { key: 'temperature', label, value, range: Number.isFinite(min) && Number.isFinite(max) && el.min != null && el.max != null ? { min, max, unit: unitOf(el) } : undefined };
+      } else if (el.modelType === 'Property') {
+        const n = Number(displayValue(el, ctx.locale));
+        if (Number.isFinite(n) && /\bmin|minimum|untere|lower/i.test(probe) && temp.min === undefined) Object.assign(temp, { min: n, minText: value, unit: temp.unit ?? unitOf(el) });
+        else if (Number.isFinite(n) && /\bmax|maximum|obere|upper/i.test(probe) && temp.max === undefined) Object.assign(temp, { max: n, maxText: value, unit: temp.unit ?? unitOf(el) });
+      }
+    }
+    const sem = semanticIdOf(el);
+    const f: Field = { key: el.idShort ?? label, label, value };
+    if (/^0173-1#02-/.test(sem)) f.eclass = sem;
     group.items.push(f);
     items.push(f);
   };
@@ -329,6 +368,17 @@ function buildTechnical(sm: Submodel, ctx: BuildContext): { model: NonNullable<S
   };
   if (general) collectImages(childrenOf(general), general.idShort ?? '', general);
 
+  if (!found.temperature && temp.min !== undefined && temp.max !== undefined) {
+    const u = temp.unit ? ` ${temp.unit}` : '';
+    found.temperature = {
+      key: 'temperature',
+      label: ctx.locale.startsWith('de') ? 'Umgebungstemperatur' : 'Ambient temperature',
+      value: `${formatNumber(String(temp.min), ctx.locale)} … ${formatNumber(String(temp.max), ctx.locale)}${u}`,
+      range: { min: temp.min, max: temp.max, unit: temp.unit },
+    };
+  }
+  const highlights = (['protection', 'sil', 'temperature', 'voltage'] as const).map((k) => found[k]).filter((h): h is Highlight => !!h);
+
   return {
     model: {
       submodelId: sm.id,
@@ -338,6 +388,7 @@ function buildTechnical(sm: Submodel, ctx: BuildContext): { model: NonNullable<S
       classifications,
       groups: groups.filter((g) => g.items.length),
       images,
+      highlights,
     },
     protection,
   };
@@ -403,6 +454,23 @@ function buildDocuments(sm: Submodel, ctx: BuildContext): DocumentItem[] {
       className: cls ? text(cls, ctx.locale, 'ClassName') : undefined,
     };
     if (previewValue) item.preview = fileUrl(ctx.baseUrl, sm.id, preview!.path, previewValue);
+
+    // weitere Versionen in anderen Sprachen: je Sprache die erste Datei
+    if (isList) {
+      const files: { language: string; href: string }[] = [];
+      childrenOf(versionsList!).forEach((v, vi) => {
+        const vp = `${docPath}.${versionsList!.idShort}[${vi}]`;
+        const ve = childrenOf(v);
+        const ll = [byName(ve, 'Languages'), byName(ve, 'Language')].find((e) => e && isContainer(e));
+        const langs = (ll ? childrenOf(ll) : allByName(ve, 'Language')).map((l) => displayValue(l, ctx.locale)).filter((x): x is string => !!x);
+        const f = fileIn(ve, vp, 'DigitalFiles', 'DigitalFile');
+        const fv = typeof f?.el.value === 'string' ? f.el.value : '';
+        if (!fv) return;
+        const href = fileUrl(ctx.baseUrl, sm.id, f!.path, fv);
+        for (const l of langs) if (!files.some((x) => x.language === l.toUpperCase())) files.push({ language: l.toUpperCase(), href });
+      });
+      if (new Set(files.map((f) => f.href)).size > 1) item.files = files;
+    }
     return item;
   });
 }
@@ -465,10 +533,12 @@ export function buildStandardModel(shell: AssetAdministrationShell, submodels: S
 
   const manufacturer = resolveSlot(header.line1, submodels, L, () => first(np, NP.manufacturer, L));
   const family = resolveSlot(header.line2, submodels, L, () => first(np, NP.family, L));
-  const designation = resolveSlot(header.title, submodels, L, () => first(np, NP.designation, L)) ?? shell.idShort ?? ctx.itemId;
-  const serial = resolveSlot(header.serial, submodels, L, () => first(np, NP.serial, L) ?? ctx.itemId);
+  // Ersatzwerte erst, wenn die Quelle fertig oder fehlgeschlagen ist
+  const pending = !!ctx.headerPending;
+  const designation = resolveSlot(header.title, submodels, L, () => first(np, NP.designation, L)) ?? (pending ? undefined : (shell.idShort ?? ctx.itemId));
+  const serial = resolveSlot(header.serial, submodels, L, () => first(np, NP.serial, L) ?? (pending ? undefined : ctx.itemId));
   const uri = first(np, NP.uri, L);
-  const productLink = uri && isAbsoluteUrl(uri) && !/\s/.test(uri) ? uri : shell.assetInformation.globalAssetId;
+  const productLink = uri && isAbsoluteUrl(uri) && !/\s/.test(uri) ? uri : pending ? undefined : shell.assetInformation.globalAssetId;
 
   const model: StandardModel = {
     hero: {
@@ -480,6 +550,7 @@ export function buildStandardModel(shell: AssetAdministrationShell, submodels: S
       assetId: shell.assetInformation.globalAssetId,
       assetKind: shell.assetInformation.assetKind,
       thumbnailUrl: ctx.thumbnailUrl,
+      pending,
     },
     kpis: [],
     others: [],

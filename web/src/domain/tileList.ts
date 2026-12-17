@@ -1,4 +1,4 @@
-import type { TileKind } from '@axon-viewer/shared';
+import { KNOWN_TILE_SEMANTICS, type TileKind } from '@axon-viewer/shared';
 import type { StandardModel } from './standardModel';
 import type { SubmodelHint } from './submodelHint';
 
@@ -25,6 +25,8 @@ export interface TileEntry {
   other?: StandardModel['others'][number];
   /** Name aus der Teilmodell-ID, solange es nicht geladen ist */
   name: string;
+  /** semanticId aus der Schale; fehlt sie, die neueste bekannte Fassung der erwarteten Art (für das Symbol) */
+  semanticId: string;
 }
 
 function specialOf(model: StandardModel | null, id: string): TileKind | null {
@@ -49,6 +51,7 @@ export function buildTileList(sources: TileSource[], model: StandardModel | null
       special,
       kind,
       name: s.hint.name,
+      semanticId: s.hint.semanticId || (kind ? KNOWN_TILE_SEMANTICS[kind][0].id : ''),
       state: s.loaded ? 'ready' : s.error ? 'error' : s.loading ? 'loading' : 'idle',
       error: s.error?.message,
       other: s.loaded && !special ? model?.others.find((o) => o.submodelId === s.id) : undefined,

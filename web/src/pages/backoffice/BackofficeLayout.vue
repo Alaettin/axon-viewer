@@ -26,7 +26,9 @@ function logout() {
 
 const viewerNav = [
   { label: 'backoffice.nav.branding', to: { name: ROUTES.branding } },
-  { label: 'backoffice.nav.content', to: { name: ROUTES.content } },
+  { label: 'backoffice.nav.head', to: { name: ROUTES.head } },
+  { label: 'backoffice.nav.tiles', to: { name: ROUTES.tiles } },
+  { label: 'backoffice.nav.icons', to: { name: ROUTES.icons } },
   { label: 'backoffice.nav.footer', to: { name: ROUTES.footer } },
   { label: 'backoffice.nav.views', to: { name: ROUTES.views } },
   { label: 'backoffice.nav.server', to: { name: ROUTES.server } },

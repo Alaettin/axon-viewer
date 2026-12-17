@@ -283,3 +283,104 @@ select:focus-visible {
   font-weight: var(--av-body-weight);
   color: var(--av-text);
 }
+
+/* Pillen-Knöpfe und -Links in Kacheln (Öffnen, Herunterladen) */
+.av-pill {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  height: 40px;
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--av-button-radius);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background 160ms var(--av-ease);
+}
+.av-pill svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  flex: none;
+}
+.av-pill.is-primary {
+  background: var(--av-primary);
+  color: var(--av-on-primary);
+}
+.av-pill.is-primary:hover {
+  background: var(--av-primary-hover);
+  color: var(--av-on-primary);
+}
+.av-pill.is-ghost {
+  border: 1px solid var(--av-text);
+  color: var(--av-text);
+}
+.av-pill.is-ghost:hover {
+  background: var(--av-primary-tint);
+  color: var(--av-text);
+}
+.av-pill.is-icon {
+  width: 40px;
+  padding: 0;
+}
+.av-pill:focus-visible {
+  outline: 2px solid var(--av-hero);
+  outline-offset: 2px;
+}
+
+/* Filterchips (Dokumentklasse, Bereich) */
+.av-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.av-chips > button {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  height: 36px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--av-line-strong);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--av-text);
+}
+.av-chips > button[aria-pressed='true'] {
+  background: var(--av-text);
+  border-color: var(--av-text);
+  color: #ffffff;
+}
+.av-chips > button:focus-visible {
+  outline: 2px solid var(--av-hero);
+  outline-offset: 2px;
+}
+
+/* Skelett beim Laden */
+.av-sk {
+  display: block;
+  background: linear-gradient(90deg, var(--av-line) 0, color-mix(in srgb, var(--av-line) 35%, #fff) 50%, var(--av-line) 100%) var(--av-line);
+  background-size: 800px 100%;
+  animation: av-sk 1.4s linear infinite;
+}
+@keyframes av-sk {
+  from {
+    background-position: -400px 0;
+  }
+  to {
+    background-position: 400px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .av-sk {
+    animation: none;
+  }
+}

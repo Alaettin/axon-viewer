@@ -6,7 +6,7 @@ import { usePublicConfig } from './composables/usePublicConfig';
 import { useApplyBranding } from './composables/useBranding';
 import { notice } from './composables/useNotify';
 import AvConfirm from './components/ds/AvConfirm.vue';
-import CallLogPanel from './components/viewer/CallLogPanel.vue';
+import DevPanel from './components/viewer/DevPanel.vue';
 
 const route = useRoute();
 const { config } = usePublicConfig();
@@ -15,6 +15,9 @@ const axon = defaultConfig().branding;
 // Das Backoffice bleibt im AXON-Design; das Kundenbranding gilt nur im Viewer
 const isBackoffice = computed(() => route.path.startsWith('/backoffice'));
 useApplyBranding(computed(() => (isBackoffice.value ? axon : config.value.branding)));
+
+/* Entwicklermodus nur im Viewer und nur, wenn das Backoffice ihn veröffentlicht hat */
+const devMode = computed(() => !isBackoffice.value && config.value.developer.enabled);
 
 const open = ref(false);
 watch(notice, (n) => (open.value = !!n));
@@ -27,6 +30,6 @@ watch(notice, (n) => (open.value = !!n));
       {{ notice?.text }}
     </v-snackbar>
     <AvConfirm />
-    <CallLogPanel />
+    <DevPanel v-if="devMode" />
   </v-app>
 </template>

@@ -1,25 +1,33 @@
 <script setup lang="ts">
 /**
- * Kopfbereich der Business-Ansicht: Titelzeilen, Seriennummer, Kennzahlen, Download, Produktbild mit QR
- * und Banner. Die Business-Ansicht und die Kopf-Vorschau im Backoffice (Inhalte) nutzen dasselbe Bauteil.
+ * Kopfbereich der Business-Ansicht in drei Varianten (Backoffice „Kopf“):
+ * stage = Bühne (Bild auf ruhiger Fläche, QR darunter), band = Farbfläche mit überstehender Bildkarte,
+ * compact = Steckbriefzeile. Fehlende Werte zeigt er als Skelett, solange eine Kopfquelle lädt,
+ * nie als Ersatzwert. Das Produktbild wird nie über seine natürliche Größe gezogen.
+ * Viewer und Vorschau im Backoffice nutzen dasselbe Bauteil.
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { mdiDownload } from '@mdi/js';
+import { mdiContentCopy, mdiDownload } from '@mdi/js';
+import type { HeaderVariant } from '@axon-viewer/shared';
 import IdLinkQr from './IdLinkQr.vue';
 import ProductPlaceholder from './ProductPlaceholder.vue';
 import type { StandardModel } from '../../domain/standardModel';
 import type { ResolvedKpi } from '../../domain/headerModel';
 
-const props = defineProps<{
-  hero: StandardModel['hero'];
-  kpis: ResolvedKpi[];
-  mobile: boolean;
-  serialLabel: string;
-  downloading?: boolean;
-  thumbnailState: 'loading' | 'image' | 'none';
-  banner: { src: string; own: boolean } | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    hero: StandardModel['hero'];
+    kpis: ResolvedKpi[];
+    mobile: boolean;
+    serialLabel: string;
+    variant?: HeaderVariant;
+    downloading?: boolean;
+    thumbnailState: 'loading' | 'image' | 'none';
+    banner: { src: string; own: boolean } | null;
+  }>(),
+  { variant: 'stage' },
+);
 const emit = defineEmits<{ download: []; copy: [] }>();
 const { t } = useI18n();
 
@@ -30,138 +38,128 @@ watch(
 );
 const heroLine = computed(() => [props.hero.manufacturer, props.hero.family].filter(Boolean).join(' · '));
 const kpiLabel = (k: ResolvedKpi) => k.label ?? t(`standard.kpi.${k.builtin}`);
-const pictureLabel = computed(() => t(props.thumbnailState === 'loading' ? 'standard.pictureLoading' : 'standard.picture'));
+const pending = computed(() => !!props.hero.pending);
+const showImage = computed(() => !!props.hero.thumbnailUrl && !imageFailed.value);
+const linkText = computed(() => props.hero.productLink?.replace(/^https?:\/\//i, '').replace(/\/$/, ''));
+const downloadLabel = computed(() => t(props.downloading ? 'standard.downloading' : 'standard.download'));
 </script>
 
 <template>
-  <div class="ph">
-    <section class="hero" :class="{ 'is-mobile': mobile }">
+  <div class="ph" :class="[`is-${variant}`, { 'is-mobile': mobile, 'is-pending': pending }]" :data-variant="variant">
+    <section class="hero" :aria-busy="pending || undefined">
       <div class="hero__inner">
         <div class="hero__text">
-          <div class="hero__titles">
-            <span v-if="heroLine" class="hero__line">{{ heroLine }}</span>
-            <h1 class="hero__title">{{ hero.designation }}</h1>
-          </div>
-          <div class="hero__serial-row">
-            <div v-if="hero.serial" class="hero__serial">
+          <span v-if="heroLine" class="hero__line">{{ heroLine }}</span>
+          <span v-else-if="pending" class="av-sk sk--line" aria-hidden="true" />
+
+          <h1 v-if="hero.designation" class="hero__title">{{ hero.designation }}</h1>
+          <span v-else class="av-sk sk--title" aria-hidden="true" />
+
+          <div class="hero__facts">
+            <div v-if="hero.serial && variant !== 'band'" class="hero__serial">
               <span class="eyebrow">{{ serialLabel }}</span>
-              <span class="mono hero__serial-value">{{ hero.serial }}</span>
+              <span class="mono hero__serial-value" data-test="hero-serial">{{ hero.serial }}</span>
             </div>
-            <button
-              v-if="mobile"
-              type="button"
-              class="dl"
-              data-test="download"
-              :disabled="downloading"
-              :aria-label="downloading ? t('standard.downloading') : t('standard.download')"
-              :title="downloading ? t('standard.downloading') : t('standard.download')"
-              @click="emit('download')"
-            >
-              <v-progress-circular v-if="downloading" indeterminate size="22" width="2" />
-              <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiDownload" /></svg>
-            </button>
-          </div>
-          <div v-if="!mobile" class="hero__facts">
-            <div v-if="kpis.length" class="hero__kpis" :style="{ '--kpi-count': kpis.length }">
+            <span v-else-if="pending && variant !== 'band'" class="av-sk sk--fact" aria-hidden="true" />
+            <template v-if="!mobile">
               <div v-for="k in kpis" :key="k.key" class="kpi">
                 <span class="kpi__value">{{ k.value }}</span>
                 <span class="kpi__label">{{ kpiLabel(k) }}</span>
               </div>
-            </div>
-            <button
-              type="button"
-              class="dl"
-              data-test="download"
-              :disabled="downloading"
-              :aria-label="downloading ? t('standard.downloading') : t('standard.download')"
-              :title="downloading ? t('standard.downloading') : t('standard.download')"
-              @click="emit('download')"
-            >
-              <v-progress-circular v-if="downloading" indeterminate size="24" width="2" />
+            </template>
+          </div>
+
+          <div v-if="variant !== 'compact' || mobile" class="hero__actions">
+            <button type="button" class="pill is-primary" data-test="download" :disabled="downloading" :title="downloadLabel" :aria-label="downloadLabel" @click="emit('download')">
+              <v-progress-circular v-if="downloading" indeterminate size="18" width="2" />
               <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiDownload" /></svg>
+              <!-- Kompakt mobil steht der Knopf neben dem Bild: kurze Beschriftung, die lange im Tooltip -->
+              <span>{{ variant === 'compact' && mobile && !downloading ? t('standard.documents.downloadShort') : downloadLabel }}</span>
+            </button>
+            <button v-if="!mobile && (hero.assetId || hero.productLink)" type="button" class="pill is-ghost" data-test="copy-asset" @click="emit('copy')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiContentCopy" /></svg>
+              <span>{{ t('standard.copyAssetId') }}</span>
             </button>
           </div>
+          <p v-if="pending" class="hero__status">{{ t('standard.headerLoading') }}</p>
         </div>
-        <div class="hero__media">
+
+        <figure class="hero__media">
           <div class="hero__picture">
-            <img v-if="hero.thumbnailUrl && !imageFailed" :src="hero.thumbnailUrl" :alt="hero.designation" @error="imageFailed = true" />
-            <ProductPlaceholder v-else :loading="thumbnailState === 'loading'" :label="pictureLabel" />
-            <IdLinkQr
-              v-if="hero.productLink"
-              class="hero__qr"
-              :value="hero.productLink"
-              :kind="hero.assetKind"
-              :label="t('standard.copyAssetId')"
-              @copy="emit('copy')"
-            />
+            <img v-if="showImage" :src="hero.thumbnailUrl" :alt="hero.designation ?? ''" @error="imageFailed = true" />
+            <span v-else-if="thumbnailState === 'loading'" class="av-sk sk--picture" :aria-label="t('standard.pictureLoading')" role="img" />
+            <ProductPlaceholder v-else :loading="false" :label="t('standard.picture')" />
           </div>
-        </div>
+          <figcaption v-if="hero.productLink || (variant === 'band' && hero.serial)" class="hero__caption">
+            <div v-if="variant === 'band' && hero.serial" class="hero__serial">
+              <span class="eyebrow">{{ serialLabel }}</span>
+              <span class="mono hero__serial-value" data-test="hero-serial">{{ hero.serial }}</span>
+            </div>
+            <IdLinkQr v-if="hero.productLink" class="hero__qr" :value="hero.productLink" :kind="hero.assetKind" :label="t('standard.copyAssetId')" @copy="emit('copy')" />
+            <span v-if="variant === 'stage' && hero.productLink" class="hero__link">
+              {{ t('standard.productLinkNote') }}<br />
+              <a :href="hero.productLink" target="_blank" rel="noopener">{{ linkText }}</a>
+            </span>
+          </figcaption>
+        </figure>
+
+        <button v-if="variant === 'compact' && !mobile" type="button" class="pill is-primary hero__compact-dl" data-test="download" :disabled="downloading" :title="downloadLabel" @click="emit('download')">
+          <v-progress-circular v-if="downloading" indeterminate size="18" width="2" />
+          <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiDownload" /></svg>
+          <span>{{ downloadLabel }}</span>
+        </button>
       </div>
     </section>
 
-    <div v-if="banner" aria-hidden="true" class="kv" :class="{ 'is-own': banner.own, 'is-mobile': mobile }" data-test="banner"><img :src="banner.src" alt="" /></div>
+    <div v-if="banner" aria-hidden="true" class="kv" :class="{ 'is-own': banner.own }" data-test="banner"><img :src="banner.src" alt="" /></div>
 
-    <div v-if="mobile && kpis.length" class="mkpis-wrap">
-      <div class="mkpis">
-        <component
-          :is="k.builtin === 'documents' ? 'a' : 'div'"
-          v-for="k in kpis"
-          :key="k.key"
-          class="mkpi"
-          :href="k.builtin === 'documents' ? '#dokumente' : undefined"
-        >
-          <span class="mkpi__value">{{ k.value }}</span>
-          <span class="mkpi__label">{{ kpiLabel(k) }}{{ k.builtin === 'documents' ? ' →' : '' }}</span>
-        </component>
-      </div>
+    <div v-if="mobile && kpis.length" class="mkpis">
+      <component :is="k.builtin === 'documents' ? 'a' : 'div'" v-for="k in kpis" :key="k.key" class="mkpi" :href="k.builtin === 'documents' ? '#dokumente' : undefined">
+        <span class="mkpi__value">{{ k.value }}</span>
+        <span class="mkpi__label">{{ kpiLabel(k) }}</span>
+      </component>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* Hero */
 .hero {
   background: #ffffff;
 }
 .hero__inner {
   max-width: 1440px;
   margin: 0 auto;
-  padding: 72px 32px 48px;
+  padding: 56px 32px;
   display: flex;
-  flex-wrap: wrap;
   gap: 56px;
-  align-items: center;
+  align-items: stretch;
 }
 .hero__text {
-  /* 480 + Bild 380 + Abstand + Rand passen ab 1024 px nebeneinander */
-  flex: 999 1 480px;
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 28px;
-}
-.hero__titles {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  gap: 20px;
 }
 .hero__line {
-  font-size: calc(var(--av-base-size) + 2px);
-  font-weight: 500;
-  color: var(--av-muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: var(--av-eyebrow-tracking);
+  text-transform: uppercase;
+  color: var(--av-link);
 }
 .hero__title {
   font-size: var(--av-title-size);
-  line-height: 1.04;
-  letter-spacing: -0.03em;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
   font-weight: var(--av-heading-strong);
   overflow-wrap: anywhere;
 }
-.hero__serial-row {
+.hero__facts {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 20px 40px;
+  padding-top: 4px;
 }
 .hero__serial {
   display: flex;
@@ -170,156 +168,318 @@ const pictureLabel = computed(() => t(props.thumbnailState === 'loading' ? 'stan
   min-width: 0;
 }
 .hero__serial-value {
-  font-size: 30px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
+  font-size: 20px;
   overflow-wrap: anywhere;
-}
-.hero__facts {
-  display: flex;
-  align-items: flex-end;
-  gap: 24px;
-  max-width: 860px;
-}
-.hero__kpis {
-  flex: 1 1 auto;
-  display: grid;
-  grid-template-columns: repeat(var(--kpi-count), minmax(0, 1fr));
-  gap: 24px;
-  max-width: calc(var(--kpi-count) * 190px);
 }
 .kpi {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  border-top: 2px solid var(--av-primary);
-  padding-top: 14px;
   min-width: 0;
+  padding-left: 16px;
+  border-left: 2px solid var(--av-primary);
 }
 .kpi__value {
   font-family: var(--av-font-heading);
-  font-size: 34px;
+  font-size: 28px;
   font-weight: var(--av-heading-strong);
   letter-spacing: -0.02em;
   line-height: 1;
-  overflow-wrap: anywhere;
 }
 .kpi__label {
-  font-size: calc(var(--av-base-size) - 2px);
+  font-size: 13px;
+  color: var(--av-muted);
+}
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+.hero__status {
+  margin: 0;
+  font-size: 14px;
   color: var(--av-muted);
 }
 
-/* Download als Symbol */
-.dl {
+/* Knöpfe als Pillen */
+.pill {
   all: unset;
   box-sizing: border-box;
   cursor: pointer;
-  flex: 0 0 auto;
-  width: 56px;
-  height: 56px;
-  display: flex;
+  height: 48px;
+  padding: 0 22px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 10px;
+  border-radius: var(--av-button-radius);
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  transition:
+    background 160ms var(--av-ease),
+    color 160ms var(--av-ease);
+}
+.pill svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+.pill.is-primary {
   background: var(--av-primary);
   color: var(--av-on-primary);
-  border-radius: var(--av-button-radius);
-  transition: background 160ms var(--av-ease);
 }
-.dl:hover {
+.pill.is-primary:hover {
   background: var(--av-primary-hover);
 }
-.dl:disabled {
+.pill.is-ghost {
+  border: 1px solid currentColor;
+  color: var(--av-text);
+  font-weight: 600;
+}
+.pill.is-ghost:hover {
+  background: var(--av-primary-tint);
+}
+.pill:disabled {
   cursor: progress;
 }
-.dl:focus-visible {
+.pill:focus-visible {
   outline: 2px solid var(--av-hero);
   outline-offset: 3px;
 }
-.dl svg {
-  width: 26px;
-  height: 26px;
-  fill: currentColor;
-}
 
+/* Bild: ruhige Fläche, natürliche Größe als Obergrenze */
 .hero__media {
-  flex: 1 1 380px;
-  min-width: 0;
-  max-width: 560px;
+  margin: 0;
+  flex: 0 0 400px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 .hero__picture {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 1 / 1;
-  background: #efefef;
+  height: 340px;
+  background: #f7f7f8;
+  border-bottom: 1px solid var(--av-line);
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
   color: var(--av-muted);
   font-size: 15px;
 }
 .hero__picture img {
-  width: 100%;
-  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
   object-fit: contain;
 }
-/* Platzhalter rückt nach oben, damit der QR-Code seine Beschriftung nicht verdeckt */
-.hero__picture:has(.hero__qr) :deep(.ph) {
-  padding-bottom: 136px;
+.hero__caption {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
-.hero.is-mobile .hero__picture:has(.hero__qr) :deep(.ph) {
-  padding-bottom: 108px;
-}
-/* QR-Code allein, unten links im Produktbild */
 .hero__qr {
-  position: absolute;
-  left: 16px;
-  bottom: 16px;
-  width: 112px;
-  padding: 10px;
-  background: #ffffff;
-  box-shadow: 0 6px 20px rgba(27, 29, 38, 0.12);
+  flex: 0 0 auto;
+  width: 72px;
+}
+.hero__link {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--av-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hero__link a {
+  display: block;
+  font-weight: 600;
+  color: var(--av-link);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Mobil */
-.hero.is-mobile .hero__inner {
-  padding: 28px 20px 24px;
-  flex-direction: column;
-  /* Spalte mit Umbruch misst das Bild vor seiner Breite (220 statt 350 px), dann überdeckt der Banner den QR-Code */
-  flex-wrap: nowrap;
-  align-items: stretch;
-  gap: 18px;
+/* Skelett: Grundform global (.av-sk), hier nur Maße */
+.sk--line {
+  width: min(280px, 60%);
+  height: 14px;
 }
-.hero.is-mobile .hero__text {
-  flex: none;
-  gap: 18px;
+.sk--title {
+  width: min(520px, 90%);
+  height: calc(var(--av-title-size) * 0.9);
 }
-.hero.is-mobile .hero__titles {
+.sk--fact {
+  width: 170px;
+  height: 44px;
+}
+.sk--picture {
+  width: 100%;
+  height: 100%;
+}
+
+/* B: Farbfläche, Bildkarte ragt in den Inhalt */
+.is-band .hero {
+  background: var(--av-hero);
+  color: var(--av-on-hero);
+  margin-bottom: 72px;
+  --av-text: var(--av-on-hero);
+  --av-link: color-mix(in srgb, var(--av-on-hero) 78%, var(--av-hero));
+  --av-muted: color-mix(in srgb, var(--av-on-hero) 80%, transparent);
+}
+.is-band .hero__inner {
+  padding-bottom: 56px;
+}
+.is-band .hero__title {
+  color: var(--av-on-hero);
+}
+.is-band .kpi {
+  border-left-color: color-mix(in srgb, var(--av-on-hero) 55%, transparent);
+}
+.is-band .hero__media {
+  flex-basis: 360px;
+  background: #ffffff;
+  color: #1b1d26;
+  box-shadow: 0 8px 24px rgba(27, 29, 38, 0.14);
+  margin-bottom: -128px;
+  align-self: flex-start;
+  gap: 0;
+  --av-text: #1b1d26;
+  --av-muted: #5e606c;
+}
+.is-band .hero__picture {
+  height: 280px;
+  background: #ffffff;
+}
+.is-band .hero__caption {
+  justify-content: space-between;
+  padding: 14px 20px;
+}
+.is-band .hero__caption .hero__serial-value {
+  font-size: 17px;
+}
+.is-band .hero__qr {
+  width: 56px;
+}
+.is-band .pill.is-ghost {
+  color: var(--av-on-hero);
+}
+.is-band .pill.is-ghost:hover {
+  background: color-mix(in srgb, var(--av-on-hero) 14%, transparent);
+}
+.is-band .av-sk {
+  --av-line: color-mix(in srgb, var(--av-on-hero) 22%, transparent);
+}
+
+/* C: Kompakt, Steckbriefzeile */
+.is-compact .hero__inner {
+  padding: 28px 32px;
+  gap: 32px;
+  align-items: center;
+}
+.is-compact .hero__media {
+  order: -1;
+  flex: 0 0 150px;
+}
+.is-compact .hero__picture {
+  height: 150px;
+  padding: 12px;
+  border-bottom: 0;
+}
+.is-compact .hero__caption {
+  display: none;
+}
+.is-compact .hero__text {
   gap: 8px;
 }
-.hero.is-mobile .hero__line {
+.is-compact .hero__title {
+  font-size: calc(var(--av-title-size) * 0.62);
+}
+.is-compact .hero__facts {
+  gap: 12px 28px;
+}
+.is-compact .hero__serial {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+.is-compact .hero__serial-value {
   font-size: 15px;
 }
-.hero.is-mobile .hero__title {
-  font-size: calc(var(--av-title-size) * 0.61);
-  line-height: 1.02;
+.is-compact .kpi {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  padding-left: 12px;
+}
+.is-compact .kpi__value {
+  font-size: 18px;
+}
+.is-compact .sk--title {
+  height: 40px;
+}
+.hero__compact-dl {
+  flex: 0 0 auto;
+}
+
+/* Mobil: Bild oben, Text darunter, volle Breite für den Download */
+.is-mobile .hero__inner {
+  flex-direction: column;
+  padding: 20px 20px 24px;
+  gap: 16px;
+}
+.is-mobile .hero__media {
+  order: -1;
+  flex: none;
+}
+.is-mobile .hero__picture {
+  height: 220px;
+}
+.is-mobile .hero__title {
+  font-size: calc(var(--av-title-size) * 0.55);
   hyphens: auto;
 }
-.hero.is-mobile .hero__serial-value {
-  font-size: 20px;
+.is-mobile .hero__text {
+  gap: 14px;
 }
-.hero.is-mobile .dl {
-  width: 48px;
-  height: 48px;
+.is-mobile .hero__actions {
+  margin-top: 4px;
 }
-.hero.is-mobile .hero__media {
-  flex: none;
-  max-width: none;
+.is-mobile .hero__actions .pill {
+  flex: 1 1 auto;
 }
-.hero.is-mobile .hero__qr {
-  width: 88px;
+.is-mobile .hero__caption {
+  display: none;
+}
+.is-mobile.is-band .hero {
+  margin-bottom: 0;
+}
+.is-mobile.is-band .hero__media {
+  margin-bottom: 0;
+  align-self: stretch;
+}
+.is-mobile.is-band .hero__caption {
+  display: flex;
+}
+.is-mobile.is-compact .hero__inner {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.is-mobile.is-compact .hero__media {
+  flex: 0 0 96px;
+}
+.is-mobile.is-compact .hero__picture {
+  height: 96px;
   padding: 8px;
-  left: 12px;
-  bottom: 12px;
+}
+.is-mobile.is-compact .hero__text {
+  flex: 1 1 0;
+}
+.is-mobile.is-compact .hero__actions {
+  flex-basis: 100%;
 }
 
 .kv {
@@ -341,18 +501,24 @@ const pictureLabel = computed(() => t(props.thumbnailState === 'loading' ? 'stan
   height: 100%;
   object-fit: cover;
 }
+.is-mobile .kv {
+  height: 96px;
+}
+.is-mobile .kv:not(.is-own) img {
+  width: 620px;
+}
 
 .mkpis {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  margin-bottom: 12px;
+  padding: 20px 20px 0;
 }
 .mkpi {
   background: #ffffff;
   box-shadow: var(--av-shadow);
   border-radius: var(--av-card-radius);
-  padding: 18px 16px;
+  padding: 16px;
   text-decoration: none;
   color: var(--av-text);
   display: flex;
@@ -361,32 +527,20 @@ const pictureLabel = computed(() => t(props.thumbnailState === 'loading' ? 'stan
   border-top: 2px solid var(--av-primary);
   min-width: 0;
 }
-.mkpi:hover {
-  color: var(--av-text);
-}
 .mkpi__value {
   font-family: var(--av-font-heading);
-  font-size: 30px;
+  font-size: 26px;
   font-weight: var(--av-heading-strong);
-  letter-spacing: -0.02em;
   line-height: 1;
-  overflow-wrap: anywhere;
 }
 .mkpi__label {
-  font-size: calc(var(--av-base-size) - 2px);
+  font-size: 13px;
   color: var(--av-muted);
 }
 
-.mkpis-wrap {
-  padding: 24px 20px 0;
-}
-.kv.is-mobile {
-  height: 96px;
-}
-.kv.is-mobile img {
-  width: 620px;
-}
-.kv.is-mobile.is-own img {
-  width: 100%;
+@media (max-width: 1023px) {
+  .ph:not(.is-mobile) .hero__media {
+    flex-basis: 320px;
+  }
 }
 </style>

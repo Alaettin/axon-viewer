@@ -41,7 +41,7 @@ describe('Pfade des alten Viewers', () => {
 });
 
 describe('Standardansicht', () => {
-  const views = (v: Partial<{ business: boolean; expert: boolean; default: 'business' | 'expert' }>) => ({ business: true, expert: true, default: 'business' as const, loading: 'eager' as const, ...v });
+  const views = (v: Partial<{ business: boolean; expert: boolean; default: 'business' | 'expert' }>) => ({ business: true, expert: true, default: 'business' as const, loading: 'eager' as const, layouts: { tiles: true, list: true, default: 'list' as const }, ...v });
 
   it('/<ItemID> zeigt die gewählte Standardansicht', () => {
     expect(resolveView(null, views({ default: 'expert' }))).toBe('expert');

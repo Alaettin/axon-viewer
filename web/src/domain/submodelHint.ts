@@ -57,12 +57,41 @@ export function headerSemanticIds(header: HeaderSettings): string[] {
   return out;
 }
 
+const SLOT_LABELS = { line1: 'Zeile 1', line2: 'Zeile 2', title: 'Titel', serial: 'Seriennummer' } as const;
+const KPI_LABELS = { documents: 'Kennzahl Dokumente', co2: 'Kennzahl CO₂', protection: 'Kennzahl Schutzart', year: 'Kennzahl Baujahr' } as const;
+/** Welche Spezialkachel eine eingebaute Kennzahl liefert (siehe buildStandardModel) */
+const KPI_KIND: Record<keyof typeof KPI_LABELS, TileKind> = { documents: 'handover', co2: 'carbon', protection: 'technical', year: 'nameplate' };
+
 /**
- * Teilmodelle, die im Bedarfsmodus trotzdem sofort laden: Spezialkacheln (liefern Kopf und Kennzahlen)
- * und alles, worauf ein AAS-Kopfwert zeigt.
+ * Wofür der Kopf dieses Teilmodell braucht, als Beschriftung fürs Aufrufprotokoll; leer: gar nicht.
+ * Automatische Kopfwerte kommen aus dem Typenschild, eingebaute Kennzahlen aus ihrer Spezialkachel,
+ * AAS-Fundstellen aus dem Teilmodell, das sie per semanticId oder idShort nennen.
  */
-export function isHeaderSource(hint: SubmodelHint, header: HeaderSettings): boolean {
-  if (hint.kind) return true;
+export function headerUses(hint: SubmodelHint, header: HeaderSettings): string[] {
+  const uses: string[] = [];
   // Die Fundstelle nennt das Teilmodell per semanticId oder idShort, wie findAasElement in headerModel.ts
-  return headerSemanticIds(header).some((s) => (!!hint.semanticId && norm(s) === norm(hint.semanticId)) || norm(s) === norm(hint.name));
+  const named = (s: string) => !!s && ((!!hint.semanticId && norm(s) === norm(hint.semanticId)) || norm(s) === norm(hint.name));
+  for (const key of ['line1', 'line2', 'title', 'serial'] as const) {
+    const slot = header[key];
+    if ((slot.mode === 'auto' && hint.kind === 'nameplate') || (slot.mode === 'aas' && named(slot.submodel))) uses.push(SLOT_LABELS[key]);
+  }
+  for (const k of header.kpis) {
+    if (k.source.type === 'aas') {
+      if (named(k.source.submodel)) uses.push('Kennzahl aus der AAS');
+    } else if (KPI_KIND[k.source.type] === hint.kind) uses.push(KPI_LABELS[k.source.type]);
+  }
+  return [...new Set(uses)];
+}
+
+/** Teilmodelle, die im Bedarfsmodus trotzdem sofort laden, weil der Kopf sie braucht. */
+export function isHeaderSource(hint: SubmodelHint, header: HeaderSettings): boolean {
+  return headerUses(hint, header).length > 0;
+}
+
+/**
+ * Lädt noch etwas, woraus der Kopf seine Werte nimmt? Dann zeigt er Platzhalter statt der Ersatzwerte
+ * (idShort der Schale, Item-ID), die sonst kurz aufblitzen und dann wechseln.
+ */
+export function headerPending(results: { hint: SubmodelHint; loading: boolean }[], header: HeaderSettings): boolean {
+  return results.some((r) => r.loading && isHeaderSource(r.hint, header));
 }

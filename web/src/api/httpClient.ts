@@ -42,7 +42,14 @@ export interface CallRecord {
   bytes: number;
   reason?: string;
   error?: string;
+  /** Content-Type der Antwort, leer ohne Antwort */
+  contentType?: string;
+  /** Antwort als Text, gekürzt auf PREVIEW_MAX Zeichen; fehlt bei Binärdaten */
+  preview?: string;
 }
+
+/** Länge der Antwortvorschau im Aufrufprotokoll */
+export const PREVIEW_MAX = 4000;
 
 export interface HttpClientOptions {
   /** wird nach jedem Aufruf gerufen, auch bei Fehlern */
@@ -91,10 +98,12 @@ export function createHttpClient(opts: HttpClientOptions) {
     let status = 0;
     let bytes = 0;
     let failure: string | undefined;
+    let contentType = '';
+    let preview: string | undefined;
     try {
       const res = await fetch(url, { method, headers, body: payload, signal: ctrl.signal });
       status = res.status;
-      const contentType = res.headers.get('content-type') ?? '';
+      contentType = res.headers.get('content-type') ?? '';
       const buf = await res.arrayBuffer();
       bytes = buf.byteLength;
       const elapsed = Math.round(performance.now() - started);
@@ -102,6 +111,7 @@ export function createHttpClient(opts: HttpClientOptions) {
       if (ro.responseType === 'blob' && res.ok) data = new Blob([buf], { type: contentType });
       else if (buf.byteLength) {
         const text = new TextDecoder().decode(buf);
+        preview = text.length > PREVIEW_MAX ? text.slice(0, PREVIEW_MAX) : text;
         data = contentType.includes('json') ? JSON.parse(text) : text;
       }
       if (!res.ok) {
@@ -114,7 +124,7 @@ export function createHttpClient(opts: HttpClientOptions) {
       failure = err instanceof Error ? err.message : String(err);
       throw err;
     } finally {
-      opts.onCall?.({ method, url, path, status, ms: Math.round(performance.now() - started), bytes, reason: ro.reason, error: failure });
+      opts.onCall?.({ method, url, path, status, ms: Math.round(performance.now() - started), bytes, reason: ro.reason, error: failure, contentType, preview });
       clearTimeout(timer);
       ro.signal?.removeEventListener('abort', onAbort);
     }

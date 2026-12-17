@@ -27,8 +27,9 @@ const { t } = useI18n();
       </template>
       <template v-else-if="kind === 'not-found'">
         <span class="eyebrow">404</span>
-        <h1 class="sp__title">{{ t('state.notFoundTitle') }}</h1>
-        <p class="sp__text">{{ t('state.notFoundText', { itemId }) }}</p>
+        <h1 class="sp__title">{{ t('state.notFoundTitle', { itemId }) }}</h1>
+        <p class="sp__text">{{ t('state.notFoundText') }}</p>
+        <div><AvButton to="/" data-test="new-search">{{ t('state.newSearch') }}</AvButton></div>
       </template>
       <template v-else>
         <h1 class="sp__title">{{ t('state.errorTitle') }}</h1>

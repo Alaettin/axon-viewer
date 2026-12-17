@@ -107,3 +107,23 @@ describe('Standard-Ansicht aus nachgebauten IDTA-Teilmodellen', () => {
     expect(m2.others.map((o) => o.submodelId)).toContain(copy.id);
   });
 });
+
+describe('Kopf während des Ladens', () => {
+  const { shell } = rc as unknown as Fixture;
+  const ctx = { baseUrl: RC, locale: 'de', itemId: 'VNDP77EV202504291' };
+
+  it('setzt weder idShort noch Item-ID ein, solange eine Kopfquelle lädt', () => {
+    const m = buildStandardModel(shell, [], { ...ctx, headerPending: true });
+    expect(m.hero.designation).toBeUndefined();
+    expect(m.hero.serial).toBeUndefined();
+    expect(m.hero.productLink).toBeUndefined();
+    expect(m.hero.pending).toBe(true);
+  });
+
+  it('fällt erst nach dem Laden auf idShort und Item-ID zurück', () => {
+    const m = buildStandardModel(shell, [], ctx);
+    expect(m.hero.designation).toBe(shell.idShort);
+    expect(m.hero.serial).toBe('VNDP77EV202504291');
+    expect(m.hero.pending).toBe(false);
+  });
+});

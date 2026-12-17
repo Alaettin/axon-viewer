@@ -1,27 +1,31 @@
 <script setup lang="ts">
+/** Backoffice „Kopf“: Variante des Kopfbereichs, Zeilen, Seriennummer und Kennzahlen, mit Vorschau (Test-Asset oder Beispiel). */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mdiArrowDown, mdiArrowUp, mdiClose } from '@mdi/js';
-import { KNOWN_TILE_SEMANTICS, KPI_BUILTINS, type KpiDef, type Slot, type TileKind } from '@axon-viewer/shared';
+import { HEADER_VARIANTS, KPI_BUILTINS, type KpiDef, type Slot } from '@axon-viewer/shared';
 import BoPageHead from '../../components/backoffice/BoPageHead.vue';
 import AasRefPicker from '../../components/backoffice/AasRefPicker.vue';
 import HeaderPreview from '../../components/backoffice/HeaderPreview.vue';
+import PreviewControls from '../../components/backoffice/PreviewControls.vue';
+import VariantPicker from '../../components/backoffice/VariantPicker.vue';
 import I18nInput from '../../components/backoffice/I18nInput.vue';
 import AvButton from '../../components/ds/AvButton.vue';
 import AvSelect from '../../components/ds/AvSelect.vue';
 import { useAdminStore } from '../../di/inject';
-import { useTestAsset } from '../../composables/useTestAsset';
+import { usePreviewAsset } from '../../composables/usePreviewAsset';
 import { aasPickOptions } from '../../domain/headerModel';
 
 const { t, locale } = useI18n();
 const admin = useAdminStore();
 const draft = computed(() => admin.draft.value!);
 const header = computed(() => draft.value.header);
-const tiles = computed(() => draft.value.tiles);
-const asset = useTestAsset();
+const preview = usePreviewAsset();
+const asset = preview.test;
 const options = computed(() => aasPickOptions(asset.submodels.value, locale.value));
 const device = ref<'desktop' | 'mobile'>('desktop');
 const previewHref = computed(() => (asset.testItemId.value ? `/${encodeURIComponent(asset.testItemId.value)}?entwurf=1` : null));
+const variantOptions = computed(() => HEADER_VARIANTS.map((v) => ({ value: v, label: t(`backoffice.head.variant.${v}`), desc: t(`backoffice.head.variantDesc.${v}`) })));
 
 /* Kopfbereich */
 type SlotKey = 'line1' | 'line2' | 'title' | 'serial';
@@ -52,42 +56,32 @@ function moveKpi(i: number, d: -1 | 1) {
   if (j < 0 || j >= list.length) return;
   [list[i], list[j]] = [list[j]!, list[i]!];
 }
-
-/* Kacheln */
-const KINDS: TileKind[] = ['nameplate', 'handover', 'technical', 'carbon'];
-const known = (k: TileKind) => KNOWN_TILE_SEMANTICS[k] as readonly { id: string; label: string }[];
-const custom = (k: TileKind) => tiles.value[k].filter((id) => !known(k).some((s) => s.id === id));
-function toggle(k: TileKind, id: string, on: boolean) {
-  const list = tiles.value[k];
-  if (on && !list.includes(id)) list.push(id);
-  if (!on) tiles.value[k] = list.filter((x) => x !== id);
-}
-const newIds = ref<Record<TileKind, string>>({ nameplate: '', handover: '', technical: '', carbon: '' });
-function addCustom(k: TileKind) {
-  const id = newIds.value[k].trim();
-  if (!id || tiles.value[k].includes(id) || tiles.value[k].length >= 20) return;
-  tiles.value[k].push(id);
-  newIds.value[k] = '';
-}
 </script>
 
 <template>
-  <BoPageHead :eyebrow="t('backoffice.content.eyebrow')" :title="t('backoffice.content.title')" :sub="t('backoffice.content.lead')">
+  <BoPageHead :eyebrow="t('backoffice.head.eyebrow')" :title="t('backoffice.head.title')" :sub="t('backoffice.head.lead')">
     <template #actions>
       <AvButton v-if="previewHref" variant="outline" :href="previewHref" target="_blank">{{ t('backoffice.previewDraft') }}</AvButton>
     </template>
   </BoPageHead>
 
   <section class="bo-card" data-test="header-preview-card">
-    <div class="card-head">
-      <h2 class="bo-card__title">{{ t('backoffice.content.preview') }}</h2>
-      <div role="group" :aria-label="t('backoffice.branding.device')" class="seg-group preview-devices">
-        <button type="button" class="seg" :class="{ 'is-active': device === 'desktop' }" :aria-pressed="device === 'desktop'" @click="device = 'desktop'">{{ t('backoffice.branding.desktop') }}</button>
-        <button type="button" class="seg" :class="{ 'is-active': device === 'mobile' }" :aria-pressed="device === 'mobile'" @click="device = 'mobile'">{{ t('backoffice.branding.mobile') }}</button>
-      </div>
-    </div>
-    <p class="note">{{ asset.loadedFor.value ? t('backoffice.content.previewLive', { id: asset.loadedFor.value }) : t('backoffice.content.previewHint') }}</p>
-    <HeaderPreview :config="draft" :shell="asset.shell.value" :submodels="asset.submodels.value" :item-id="asset.loadedFor.value ?? ''" :device="device" />
+    <h2 class="bo-card__title">{{ t('backoffice.preview.title') }}</h2>
+    <PreviewControls v-model:device="device" :preview="preview" />
+    <HeaderPreview
+      :config="draft"
+      :shell="preview.shell.value"
+      :submodels="preview.submodels.value"
+      :item-id="preview.itemId.value"
+      :thumbnail-url="preview.thumbnailUrl.value"
+      :device="device"
+    />
+  </section>
+
+  <section class="bo-card" data-test="header-variant">
+    <h2 class="bo-card__title">{{ t('backoffice.head.layout') }}</h2>
+    <p class="note">{{ t('backoffice.head.layoutHint') }}</p>
+    <VariantPicker v-model="header.variant" group="header" :label="t('backoffice.head.layout')" :options="variantOptions" />
   </section>
 
   <section class="bo-card">
@@ -103,7 +97,6 @@ function addCustom(k: TileKind) {
       <template v-else-if="asset.loadedFor.value">{{ t('backoffice.content.loaded', { id: asset.loadedFor.value, n: options.length }) }}</template>
       <template v-else>{{ t('backoffice.content.headerHint') }}</template>
     </p>
-
     <div v-for="k in SLOT_KEYS" :key="k" class="slot" :data-test="`slot-${k}`">
       <div class="slot__head">
         <span class="slot__label">{{ t(`backoffice.content.slot.${k}`) }}</span>
@@ -152,30 +145,6 @@ function addCustom(k: TileKind) {
     </div>
     <p v-if="!header.kpis.length" class="note">{{ t('backoffice.content.noKpis') }}</p>
   </section>
-
-  <section class="bo-card">
-    <h2 class="bo-card__title">{{ t('backoffice.content.tiles') }}</h2>
-    <p class="note">{{ t('backoffice.content.tilesHint') }}</p>
-    <fieldset v-for="k in KINDS" :key="k" class="tile-set" :data-test="`tiles-${k}`">
-      <legend class="slot__label">{{ t(`backoffice.content.tile.${k}`) }}</legend>
-      <label v-for="s in known(k)" :key="s.id" class="check">
-        <input type="checkbox" :checked="tiles[k].includes(s.id)" @change="toggle(k, s.id, ($event.target as HTMLInputElement).checked)" />
-        <span class="check__text">
-          <span>{{ s.label }}</span>
-          <span class="mono check__id">{{ s.id }}</span>
-        </span>
-      </label>
-      <div v-for="id in custom(k)" :key="id" class="check is-custom">
-        <span class="mono check__id">{{ id }}</span>
-        <button type="button" class="icon-btn is-danger" :aria-label="t('backoffice.content.removeId', { id })" @click="toggle(k, id, false)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiClose" /></svg></button>
-      </div>
-      <form class="add-id" @submit.prevent="addCustom(k)">
-        <input v-model="newIds[k]" class="av-input mono" maxlength="500" :placeholder="t('backoffice.content.customId')" :aria-label="t('backoffice.content.customId')" />
-        <AvButton type="submit" size="sm" variant="outline" :disabled="!newIds[k].trim()">{{ t('backoffice.content.add') }}</AvButton>
-      </form>
-      <span v-if="!tiles[k].length" class="slot__hint">{{ t('backoffice.content.tileOff') }}</span>
-    </fieldset>
-  </section>
 </template>
 
 <style scoped>
@@ -185,11 +154,6 @@ function addCustom(k: TileKind) {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-}
-.preview-devices .seg {
-  height: 32px;
-  padding: 0 12px;
-  font-size: 13px;
 }
 .note {
   margin: 0;
@@ -274,56 +238,5 @@ function addCustom(k: TileKind) {
 }
 .icon-btn.is-danger:hover svg {
   fill: #c93c3c;
-}
-.tile-set {
-  border: none;
-  border-top: 1px solid #e3e4e7;
-  margin: 0;
-  padding: 16px 0 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.tile-set legend {
-  padding: 16px 0 8px;
-  float: left;
-  width: 100%;
-}
-.check {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  cursor: pointer;
-}
-.check input {
-  margin-top: 3px;
-  width: 18px;
-  height: 18px;
-  accent-color: #00a587;
-}
-.check__text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 14px;
-}
-.check__id {
-  font-size: 12px;
-  color: #43454f;
-  overflow-wrap: anywhere;
-}
-.check.is-custom {
-  align-items: center;
-  justify-content: space-between;
-  cursor: default;
-}
-.add-id {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.add-id .av-input {
-  padding: 8px 10px;
-  font-size: 13px;
 }
 </style>
