@@ -98,7 +98,7 @@ test('Adressen des alten Viewers (/at/ und /aas?itemId=) führen auf das Produkt
   }
 });
 
-test('Kopf Bühne: QR-Code mit Produkt-Link unter dem Bild, Klick kopiert den Link', async ({ page, context }) => {
+test('Kopf Bühne: QR-Code mit ID-Link (Asset-ID) unter dem Bild, Klick kopiert ihn', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.ph[data-variant=stage]')).toBeVisible();
@@ -109,13 +109,36 @@ test('Kopf Bühne: QR-Code mit Produkt-Link unter dem Bild, Klick kopiert den Li
   const p = (await page.locator('.hero__picture').boundingBox())!;
   const q = (await qr.boundingBox())!;
   expect(q.y).toBeGreaterThanOrEqual(p.y + p.height - 0.5);
-  await expect(page.locator('.hero__link')).toContainText('Produkt-Link (ID-Link nach IEC 61406)');
+  await expect(page.locator('[data-test=id-link]')).toContainText('ID-Link nach IEC 61406');
+  await expect(page.locator('[data-test=id-link]')).not.toContainText('Produkt-Link');
+  await expect(page.locator('[data-test=id-link] a')).toHaveAttribute('href', 'https://viewer-rc.test.dti.neoception.dev/at/VNDP77EV202504291');
+  await expect(page.locator('[data-test=id-link] a')).toHaveText('viewer-rc.test.dti.neoception.dev/at/VNDP77EV202504291');
   await qr.click();
   await expect(page.getByText('Link kopiert')).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://viewer-rc.test.dti.neoception.dev/at/VNDP77EV202504291');
   // rc liefert für dieses Asset 204 auf den Thumbnail-Aufruf, also Platzhalter
   await expect(page.locator('.hero__picture [data-test="product-placeholder"]')).toHaveAttribute('aria-label', 'Kein Produktbild verfügbar', { timeout: 60_000 });
-  await expect(page.locator('[data-test=download]')).toHaveText('Unterlagen herunterladen');
+  await expect(page.locator('[data-test=download]')).toHaveText('Asset herunterladen');
+});
+
+test('Kopfleiste ohne Suchfeld (Business und Experte), mobil ohne Scannen, Sprache rechts', async ({ page }) => {
+  for (const path of [`/${ITEM}/business`, `/${ITEM}/experte`]) {
+    await page.goto(path);
+    await expect(page.locator('header .seg[aria-current=page]')).toHaveText(path.endsWith('experte') ? 'AAS-Experte' : 'Business');
+    await expect(page.locator('header .lang')).toBeVisible();
+    await expect(page.locator('header [role=search], header input')).toHaveCount(0);
+    // Sprache steht am rechten Rand des Inhalts (1440 breit, 32 px Innenabstand)
+    const lang = (await page.locator('header .lang').boundingBox())!;
+    expect(lang.x + lang.width).toBeGreaterThan(1440 - 32 - 2);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('header .lang')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Scannen' })).toHaveCount(0);
+  await expect(page.locator('header input')).toHaveCount(0);
+  // gesucht wird auf der Startseite
+  await page.goto('/');
+  await expect(page.locator('#start-q')).toBeVisible();
 });
 
 test('mobil: Bild oben, Banner unter dem Kopf, Kennzahlen darunter, kein seitlicher Überlauf', async ({ page }) => {
@@ -426,6 +449,9 @@ test('Kopf: Vorschau mit Beispiel und Test-Asset folgt dem Entwurf, Variante wir
   const preview = page.locator('[data-testid=header-preview]');
   // ohne Wahl zeigt die Vorschau das Beispiel, jedes Feld gefüllt
   await expect(preview.locator('.hero__line')).toContainText('Musterwerk GmbH');
+  // ID-Link ist die Asset-ID des Beispiels, nicht seine Produkt-URI (example.com/produkte/mu-400)
+  await expect(preview.locator('[data-test=id-link] a')).toHaveText('example.com/MW-4711-0815');
+  await expect(preview.locator('[data-test=id-link] a')).toHaveAttribute('href', 'https://example.com/MW-4711-0815');
   await card.locator('[data-test=preview-test]').click();
   await expect(card.locator('[data-test=preview-note]')).toContainText(ITEM);
   await expect(preview.locator('.hero__serial-value')).toHaveText(ITEM);

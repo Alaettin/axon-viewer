@@ -120,7 +120,7 @@ const pendingTitle = (e: TileEntry) => e.other?.title ?? (e.kind ? t(KIND_TITLE[
 const iconOf = (e: TileEntry) => iconFor(e.semanticId, config.value.icons);
 
 const serialLabel = computed(() => textIn(config.value.header.serialLabel, locale.value) || t('standard.serial'));
-const copyText = computed(() => model.value?.hero.assetId ?? model.value?.hero.productLink ?? '');
+const copyText = computed(() => model.value?.hero.assetId ?? '');
 const banner = computed(() => {
   const b = config.value.branding;
   if (!b.showBanner) return null;

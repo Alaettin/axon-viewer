@@ -13,6 +13,7 @@ import type { HeaderVariant } from '@axon-viewer/shared';
 import IdLinkQr from './IdLinkQr.vue';
 import ProductPlaceholder from './ProductPlaceholder.vue';
 import type { StandardModel } from '../../domain/standardModel';
+import { isAbsoluteUrl } from '../../domain/aasHelpers';
 import type { ResolvedKpi } from '../../domain/headerModel';
 
 const props = withDefaults(
@@ -40,7 +41,10 @@ const heroLine = computed(() => [props.hero.manufacturer, props.hero.family].fil
 const kpiLabel = (k: ResolvedKpi) => k.label ?? t(`standard.kpi.${k.builtin}`);
 const pending = computed(() => !!props.hero.pending);
 const showImage = computed(() => !!props.hero.thumbnailUrl && !imageFailed.value);
-const linkText = computed(() => props.hero.productLink?.replace(/^https?:\/\//i, '').replace(/\/$/, ''));
+/* ID-Link: die Asset-ID, klickbar nur als http(s)-Adresse; angezeigt ohne Schema und Schrägstrich am Ende */
+const idLink = computed(() => props.hero.assetId?.trim() || undefined);
+const idLinkHref = computed(() => (idLink.value && isAbsoluteUrl(idLink.value) ? idLink.value : undefined));
+const linkText = computed(() => idLink.value?.replace(/^https?:\/\//i, '').replace(/\/$/, ''));
 const downloadLabel = computed(() => t(props.downloading ? 'standard.downloading' : 'standard.download'));
 </script>
 
@@ -86,15 +90,16 @@ const downloadLabel = computed(() => t(props.downloading ? 'standard.downloading
             <span v-else-if="thumbnailState === 'loading'" class="av-sk sk--picture" :aria-label="t('standard.pictureLoading')" role="img" />
             <ProductPlaceholder v-else :loading="false" :label="t('standard.picture')" />
           </div>
-          <figcaption v-if="hero.productLink || (variant === 'band' && hero.serial)" class="hero__caption">
+          <figcaption v-if="idLink || (variant === 'band' && hero.serial)" class="hero__caption">
             <div v-if="variant === 'band' && hero.serial" class="hero__serial">
               <span class="eyebrow">{{ serialLabel }}</span>
               <span class="mono hero__serial-value" data-test="hero-serial">{{ hero.serial }}</span>
             </div>
-            <IdLinkQr v-if="hero.productLink" class="hero__qr" :value="hero.productLink" :kind="hero.assetKind" :label="t('standard.copyAssetId')" @copy="emit('copy')" />
-            <span v-if="variant === 'stage' && hero.productLink" class="hero__link">
-              {{ t('standard.productLinkNote') }}<br />
-              <a :href="hero.productLink" target="_blank" rel="noopener">{{ linkText }}</a>
+            <IdLinkQr v-if="idLink" class="hero__qr" :value="idLink" :kind="hero.assetKind" :label="t('standard.copyAssetId')" @copy="emit('copy')" />
+            <span v-if="variant === 'stage' && idLink" class="hero__link" data-test="id-link">
+              {{ t('standard.idLinkNote') }}<br />
+              <a v-if="idLinkHref" :href="idLinkHref" target="_blank" rel="noopener">{{ linkText }}</a>
+              <span v-else class="mono">{{ linkText }}</span>
             </span>
           </figcaption>
         </figure>

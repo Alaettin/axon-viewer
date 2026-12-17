@@ -88,8 +88,7 @@ export interface StandardModel {
     designation?: string;
     /** leer, wenn das Backoffice die Seriennummer ausblendet */
     serial?: string;
-    productLink?: string;
-    /** globalAssetId der Schale, wird beim Klick auf den QR-Code kopiert */
+    /** globalAssetId der Schale: Inhalt des QR-Codes (ID-Link nach IEC 61406), Text darunter und Kopierwert */
     assetId?: string;
     /** Instance oder Type, steuert die Ecke des ID-Link-Rahmens */
     assetKind?: string;
@@ -177,7 +176,6 @@ const NP = {
   designation: ['ManufacturerProductDesignation', 'ModelNameOfProduct', 'TypeNameOfProduct'],
   family: ['ManufacturerProductFamily', 'FamilyNameOfProduct', 'ManufacturerProductRoot'],
   serial: ['SerialNumber'],
-  uri: ['URIOfTheProduct', 'UniqueProductIdentifier'],
   year: ['YearOfConstruction'],
   date: ['DateOfManufacture'],
 };
@@ -538,8 +536,6 @@ export function buildStandardModel(shell: AssetAdministrationShell, submodels: S
   const designation = resolveSlot(header.title, submodels, L, () => first(np, NP.designation, L)) ?? (pending ? undefined : (shell.idShort ?? ctx.itemId));
   // Seriennummer ist die Item-ID: unter ihr kennt Axon Core das Produkt, das Typenschild kann abweichen
   const serial = resolveSlot(header.serial, submodels, L, () => ctx.itemId);
-  const uri = first(np, NP.uri, L);
-  const productLink = uri && isAbsoluteUrl(uri) && !/\s/.test(uri) ? uri : pending ? undefined : shell.assetInformation.globalAssetId;
 
   const model: StandardModel = {
     hero: {
@@ -547,7 +543,6 @@ export function buildStandardModel(shell: AssetAdministrationShell, submodels: S
       family,
       designation,
       serial,
-      productLink,
       assetId: shell.assetInformation.globalAssetId,
       assetKind: shell.assetInformation.assetKind,
       thumbnailUrl: ctx.thumbnailUrl,

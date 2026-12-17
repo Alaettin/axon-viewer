@@ -19,7 +19,8 @@ describe('Beispiel-Asset für die Vorschau', () => {
       expect(m.hero.family).toBeTruthy();
       expect(m.hero.designation).toMatch(/MU 400/);
       expect(m.hero.serial).toBe(ex.itemId);
-      expect(m.hero.productLink).toBe('https://example.com/produkte/mu-400');
+      // ID-Link ist die Asset-ID, nicht die Produkt-URI aus dem Typenschild
+      expect(m.hero.assetId).toBe(ex.shell.assetInformation.globalAssetId);
       expect(m.hero.thumbnailUrl).toBe(`${ORIGIN}/example/product.svg`);
       expect(m.kpis.map((k) => k.key)).toEqual(['documents', 'co2', 'protection', 'year']);
       expect(m.kpis.every((k) => k.value)).toBe(true);

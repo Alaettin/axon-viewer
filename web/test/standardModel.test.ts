@@ -18,9 +18,6 @@ describe('Standard-Ansicht aus echten Daten (rc, VNDP77EV202504291)', () => {
     expect(m.hero.serial).toBe('VNDP77EV202504291');
   });
 
-  it('nimmt keinen mehrzeiligen Text als Produkt-Link, sondern die globalAssetId', () => {
-    expect(m.hero.productLink).toBe('https://viewer-rc.test.dti.neoception.dev/at/VNDP77EV202504291');
-  });
 
   it('gibt Asset-ID und assetKind für den ID-Link-Rahmen weiter', () => {
     expect(m.hero.assetId).toBe('https://viewer-rc.test.dti.neoception.dev/at/VNDP77EV202504291');
@@ -116,7 +113,8 @@ describe('Kopf während des Ladens', () => {
     const m = buildStandardModel(shell, [], { ...ctx, headerPending: true });
     expect(m.hero.designation).toBeUndefined();
     expect(m.hero.serial).toBe('VNDP77EV202504291');
-    expect(m.hero.productLink).toBeUndefined();
+    // Die Asset-ID kommt aus der Schale und steht sofort
+    expect(m.hero.assetId).toBe(shell.assetInformation.globalAssetId);
     expect(m.hero.pending).toBe(true);
   });
 

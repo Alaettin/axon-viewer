@@ -4,9 +4,7 @@ import type de from './de';
 const en: typeof de = {
   $vuetify: vuetifyEn as typeof de.$vuetify,
   common: {
-    search: 'Search serial number or product',
     searchLabel: 'Search product',
-    searchExpert: 'Search asset or AAS ID',
     views: 'View',
     business: 'Business',
     expert: 'AAS expert',
@@ -20,14 +18,7 @@ const en: typeof de = {
     linkCopied: 'Link copied',
     online: 'Online',
     offline: 'Unreachable',
-    scan: 'Scan',
     cancel: 'Cancel',
-  },
-  scan: {
-    title: 'Scan the QR code on the product',
-    manual: 'Or enter the serial number',
-    unsupported: 'This browser cannot read QR codes. Please enter the serial number.',
-    cameraFailed: 'The camera could not be started. Please enter the serial number.',
   },
   start: {
     eyebrow: 'Digital twin',
@@ -57,9 +48,9 @@ const en: typeof de = {
     clickToCopy: 'Click to copy the product identifier',
     pictureLoading: 'Loading product image',
     headerLoading: 'Loading product data',
-    productLinkNote: 'Product link (ID link per IEC 61406)',
+    idLinkNote: 'ID link per IEC 61406',
     picture: 'No product image available',
-    download: 'Download documents',
+    download: 'Download asset',
     downloading: 'Building package …',
     glance: 'Your product in detail',
     glanceTitle: 'Product information',

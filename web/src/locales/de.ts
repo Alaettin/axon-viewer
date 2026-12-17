@@ -3,9 +3,7 @@ import { de as vuetifyDe } from 'vuetify/locale';
 export default {
   $vuetify: vuetifyDe,
   common: {
-    search: 'Seriennummer oder Produkt suchen',
     searchLabel: 'Produkt suchen',
-    searchExpert: 'Asset oder AAS-ID suchen',
     views: 'Ansicht',
     business: 'Business',
     expert: 'AAS-Experte',
@@ -19,14 +17,7 @@ export default {
     linkCopied: 'Link kopiert',
     online: 'Online',
     offline: 'Nicht erreichbar',
-    scan: 'Scannen',
     cancel: 'Abbrechen',
-  },
-  scan: {
-    title: 'QR-Code am Produkt scannen',
-    manual: 'Oder Seriennummer eingeben',
-    unsupported: 'Dieser Browser kann keine QR-Codes lesen. Bitte geben Sie die Seriennummer ein.',
-    cameraFailed: 'Die Kamera ließ sich nicht starten. Bitte geben Sie die Seriennummer ein.',
   },
   start: {
     eyebrow: 'Digitaler Zwilling',
@@ -56,9 +47,9 @@ export default {
     clickToCopy: 'Klicken kopiert die Produktkennung',
     pictureLoading: 'Produktbild wird geladen',
     headerLoading: 'Produktdaten werden geladen',
-    productLinkNote: 'Produkt-Link (ID-Link nach IEC 61406)',
+    idLinkNote: 'ID-Link nach IEC 61406',
     picture: 'Kein Produktbild verfügbar',
-    download: 'Unterlagen herunterladen',
+    download: 'Asset herunterladen',
     downloading: 'Paket wird erstellt …',
     glance: 'Ihr Produkt im Detail',
     glanceTitle: 'Produktinformationen',
