@@ -22,12 +22,14 @@ describe('Schalenkennung', () => {
       assetId: 'https://viewer-lapp.dti.neoception.dev/ABC123',
       aasId: 'https://viewer-lapp.dti.neoception.dev/aas?itemId=ABC123',
       submodelId: 'https://viewer-lapp.dti.neoception.dev/sm/ProductChangeNotifications?itemId=ABC123',
+      dppId: 'https://viewer-lapp.dti.neoception.dev/dpp?itemId=ABC123',
     });
     // rc: so meldet Axon Core die Kennungen selbst (15.12.2026), Abfrage liefert 200
     expect(dtiIds('https://viewer-rc.test.dti.neoception.dev/at', 'VNDP77EV202504291')).toEqual({
       assetId: 'https://viewer-rc.test.dti.neoception.dev/at/VNDP77EV202504291',
       aasId: 'https://viewer-rc.test.dti.neoception.dev/at/aas?itemId=VNDP77EV202504291',
       submodelId: 'https://viewer-rc.test.dti.neoception.dev/at/sm/ProductChangeNotifications?itemId=VNDP77EV202504291',
+      dppId: 'https://viewer-rc.test.dti.neoception.dev/at/dpp?itemId=VNDP77EV202504291',
     });
   });
 
@@ -91,7 +93,7 @@ describe('Vorlagen und Vorgaben', () => {
 
   it('weist Konfiguration ohne Ansicht ab', () => {
     const cfg = defaultConfig();
-    cfg.views = { ...cfg.views, business: false, expert: false, default: 'business' };
+    cfg.views = { ...cfg.views, business: false, expert: false, dpp: false, default: 'business' };
     expect(viewerConfigSchema.safeParse(cfg).success).toBe(false);
   });
 
@@ -140,14 +142,14 @@ describe('Migration älterer Konfigurationen', () => {
     const cfg = viewerConfigSchema.parse(alt);
     expect(cfg.footer.poweredBy).toBe(false);
     expect(cfg.footer.enabled).toBe(false);
-    expect(cfg.views).toEqual({ business: true, expert: true, default: 'business', loading: 'eager', layouts: { tiles: true, list: true, default: 'list' } });
+    expect(cfg.views).toEqual({ business: true, expert: true, dpp: false, default: 'business', loading: 'eager', layouts: { tiles: true, list: true, default: 'list' } });
     expect(cfg.header.title).toEqual({ mode: 'auto' });
     expect(cfg.tiles.nameplate[0]).toBe('https://admin-shell.io/idta/cds/nameplate/4');
   });
 
   it('macht aus der Standard-Ansicht die Business-Ansicht und wählt die Vorgabe passend', () => {
     const cfg = viewerConfigSchema.parse({ ...alt, views: { standard: false, expert: true } });
-    expect(cfg.views).toEqual({ business: false, expert: true, default: 'expert', loading: 'eager', layouts: { tiles: true, list: true, default: 'list' } });
+    expect(cfg.views).toEqual({ business: false, expert: true, dpp: false, default: 'expert', loading: 'eager', layouts: { tiles: true, list: true, default: 'list' } });
   });
 
   // Stand Runde 4 (17.12.2026): ohne Kopfvariante, Kachelvarianten, Darstellung, Entwicklermodus, Symbole
@@ -168,6 +170,31 @@ describe('Migration älterer Konfigurationen', () => {
     expect(cfg.icons.default).toBe('cube');
     expect(cfg.icons.bySemanticId).toContainEqual({ semanticId: '0173-1#01-AHE582#003', icon: 'bell-alert' });
     expect(cfg.icons.bySemanticId).toContainEqual({ semanticId: 'https://admin-shell.io/idta/nameplate/3/0/Nameplate', icon: 'id-card' });
+  });
+
+  it('ergänzt DPP ausgeschaltet mit den Vorgaben der Norm', () => {
+    const old = { ...defaultConfig(), views: { business: true, expert: true, default: 'business', loading: 'eager', layouts: { tiles: true, list: true, default: 'list' } } } as Record<string, unknown>;
+    delete old.dpp;
+    const cfg = viewerConfigSchema.parse(old);
+    expect(cfg.views.dpp).toBe(false);
+    expect(cfg.dpp).toMatchObject({ source: 'backoffice', schemaVersion: 'ENXXX:v1.0', status: 'Active', lastUpdate: '', economicOperatorId: '', facilityId: '' });
+    expect(cfg.dpp.contentSpecificationIds).toContain('https://admin-shell.io/idta/cds/nameplate/4');
+  });
+
+  it('DPP: nur Datum oder leer, nur bekannte Quellen, Inhalte ohne Leere und Wiederholung', () => {
+    const cfg = defaultConfig();
+    const withDpp = (dpp: object) => viewerConfigSchema.safeParse({ ...cfg, dpp: { ...cfg.dpp, ...dpp } });
+    expect(withDpp({ lastUpdate: '2026-12-17' }).success).toBe(true);
+    expect(withDpp({ lastUpdate: '17.12.2026' }).success).toBe(false);
+    expect(withDpp({ source: 'irgendwo' }).success).toBe(false);
+    const r = withDpp({ contentSpecificationIds: [' a ', '', 'a', 'b'] });
+    expect(r.success && r.data.dpp.contentSpecificationIds).toEqual(['a', 'b']);
+  });
+
+  it('DPP als Standardansicht nur, wenn eingeschaltet; DPP allein genügt', () => {
+    const cfg = defaultConfig();
+    expect(viewerConfigSchema.safeParse({ ...cfg, views: { ...cfg.views, default: 'dpp' } }).success).toBe(false);
+    expect(viewerConfigSchema.safeParse({ ...cfg, views: { ...cfg.views, business: false, expert: false, dpp: true, default: 'dpp' } }).success).toBe(true);
   });
 
   it('ergänzt die Überschrift über den Teilmodellen leer und begrenzt ihre Länge', () => {

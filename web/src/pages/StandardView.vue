@@ -1,18 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { mdiFormatListBulleted, mdiViewGridOutline } from '@mdi/js';
-import { textIn, type TileKind } from '@axon-viewer/shared';
+import { textIn } from '@axon-viewer/shared';
 import ViewerHeader from '../components/viewer/ViewerHeader.vue';
 import ViewerFooter from '../components/viewer/ViewerFooter.vue';
 import StatePanel from '../components/viewer/StatePanel.vue';
 import ProductHero from '../components/standard/ProductHero.vue';
-import NameplateTile from '../components/standard/NameplateTile.vue';
-import CarbonTile from '../components/standard/CarbonTile.vue';
-import TechnicalTile from '../components/standard/TechnicalTile.vue';
-import DocumentsTile from '../components/standard/DocumentsTile.vue';
-import SubmodelTile from '../components/standard/SubmodelTile.vue';
+import SubmodelStack from '../components/standard/SubmodelStack.vue';
 import keyvisual from '../assets/ds/keyvisual.svg';
 import { uploadUrl } from '../api/viewerApi';
 import { useAsset } from '../composables/useAsset';
@@ -23,8 +19,7 @@ import { useAasImage } from '../composables/useAasImage';
 import { devState } from '../stores/devState';
 import { buildStandardModel } from '../domain/standardModel';
 import { headerPending, headerUses } from '../domain/submodelHint';
-import { buildTileList, humanize, type TileEntry } from '../domain/tileList';
-import { iconFor } from '../domain/iconLibrary';
+import { buildTileList } from '../domain/tileList';
 import { sectionHeadText } from '../domain/sectionHead';
 
 const route = useRoute();
@@ -106,22 +101,6 @@ const tiles = computed(() =>
   ),
 );
 
-/*
- * Auf- und Zuklappen. Liste: sofort laden → alles offen; Bedarfsmodus → offen, was ohnehin lädt (Kopfquellen), Rest zu.
- * Kacheln: alles geschlossen, bis der Besucher eine Kachel öffnet.
- */
-const openState = ref<Record<string, boolean>>({});
-watch([itemId, layout], () => (openState.value = {}));
-const isOpen = (e: TileEntry) => openState.value[e.id] ?? (layout.value === 'list' && (!onDemand.value || e.state !== 'idle'));
-function setOpen(e: TileEntry, open: boolean) {
-  openState.value = { ...openState.value, [e.id]: open };
-  if (open) asset.request(e.id);
-}
-
-const KIND_TITLE: Record<TileKind, string> = { nameplate: 'standard.nameplate.title', technical: 'standard.technical.title', handover: 'standard.documents.title', carbon: 'standard.carbon.title' };
-const pendingTitle = (e: TileEntry) => e.other?.title ?? (e.kind ? t(KIND_TITLE[e.kind]) : humanize(e.name));
-const iconOf = (e: TileEntry) => iconFor(e.semanticId, config.value.icons);
-
 const sectionHead = computed(() => sectionHeadText(config.value.sectionHead, locale.value, t));
 const serialLabel = computed(() => textIn(config.value.header.serialLabel, locale.value) || t('standard.serial'));
 const copyText = computed(() => model.value?.hero.assetId ?? '');
@@ -181,65 +160,7 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
           <span v-if="progress.failed" class="status__failed">{{ t('state.submodelFailed', { count: progress.failed }, progress.failed) }}</span>
         </div>
 
-        <div class="stack" :class="`is-${layout}`" :data-layout="layout" :data-loading="onDemand ? 'onDemand' : 'eager'">
-          <template v-for="(e, i) in tiles" :key="e.id">
-            <NameplateTile
-              v-if="e.special === 'nameplate'"
-              :nameplate="model.nameplate!"
-              :variant="config.tileVariants.nameplate"
-              :icon="iconOf(e)"
-              :layout="layout"
-              :index="i"
-              :open="isOpen(e)"
-              @update:open="setOpen(e, $event)"
-            />
-            <TechnicalTile
-              v-else-if="e.special === 'technical'"
-              :technical="model.technical!"
-              :variant="config.tileVariants.technical"
-              :icon="iconOf(e)"
-              :layout="layout"
-              :index="i"
-              :open="isOpen(e)"
-              @update:open="setOpen(e, $event)"
-            />
-            <DocumentsTile
-              v-else-if="e.special === 'handover'"
-              :documents="model.documents!"
-              :variant="config.tileVariants.handover"
-              :icon="iconOf(e)"
-              :layout="layout"
-              :index="i"
-              :open="isOpen(e)"
-              @update:open="setOpen(e, $event)"
-            />
-            <CarbonTile
-              v-else-if="e.special === 'carbon'"
-              :carbon="model.carbon!"
-              :variant="config.tileVariants.carbon"
-              :icon="iconOf(e)"
-              :layout="layout"
-              :index="i"
-              :open="isOpen(e)"
-              @update:open="setOpen(e, $event)"
-            />
-            <SubmodelTile
-              v-else
-              :title="pendingTitle(e)"
-              :nodes="e.other?.tree"
-              :state="e.state"
-              :error="e.error"
-              :special="!!e.kind"
-              :icon="iconOf(e)"
-              :layout="layout"
-              :index="i"
-              :open="isOpen(e)"
-              :data-submodel="e.name"
-              @update:open="setOpen(e, $event)"
-              @retry="asset.retry(e.id)"
-            />
-          </template>
-        </div>
+        <SubmodelStack :tiles="tiles" :model="model" :config="config" :layout="layout" :on-demand="onDemand" :item-id="itemId" @request="asset.request" @retry="asset.retry" />
       </main>
     </template>
 
@@ -377,16 +298,6 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
   font-size: 14px;
   color: #c93c3c;
 }
-.stack.is-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.stack.is-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-  gap: 20px;
-}
 @media (max-width: 759px) {
   .main {
     padding: 28px 20px 32px;
@@ -402,10 +313,6 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
   }
   .layout-switch button span {
     display: none;
-  }
-  .stack.is-list,
-  .stack.is-tiles {
-    gap: 10px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

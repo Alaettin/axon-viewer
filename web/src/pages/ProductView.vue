@@ -7,6 +7,7 @@ import StatePanel from '../components/viewer/StatePanel.vue';
 
 const BusinessView = defineAsyncComponent(() => import('./StandardView.vue'));
 const ExpertView = defineAsyncComponent(() => import('./ExpertView.vue'));
+const DppView = defineAsyncComponent(() => import('./DppView.vue'));
 
 const { config, query } = usePublicConfig();
 const view = computed(() => resolveView(null, config.value.views));
@@ -15,5 +16,6 @@ const view = computed(() => resolveView(null, config.value.views));
 <template>
   <StatePanel v-if="query.isPending.value" kind="loading" />
   <ExpertView v-else-if="view === 'expert'" />
+  <DppView v-else-if="view === 'dpp'" />
   <BusinessView v-else />
 </template>

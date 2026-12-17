@@ -24,14 +24,31 @@ function logout() {
   void router.push({ name: ROUTES.login });
 }
 
-const viewerNav = [
-  { label: 'backoffice.nav.branding', to: { name: ROUTES.branding } },
-  { label: 'backoffice.nav.head', to: { name: ROUTES.head } },
-  { label: 'backoffice.nav.tiles', to: { name: ROUTES.tiles } },
-  { label: 'backoffice.nav.icons', to: { name: ROUTES.icons } },
-  { label: 'backoffice.nav.footer', to: { name: ROUTES.footer } },
-  { label: 'backoffice.nav.views', to: { name: ROUTES.views } },
-  { label: 'backoffice.nav.server', to: { name: ROUTES.server } },
+/** Unterseiten nach Themen gruppiert */
+const navGroups = [
+  {
+    id: 'design',
+    items: [
+      { label: 'backoffice.nav.branding', to: { name: ROUTES.branding } },
+      { label: 'backoffice.nav.icons', to: { name: ROUTES.icons } },
+    ],
+  },
+  {
+    id: 'content',
+    items: [
+      { label: 'backoffice.nav.head', to: { name: ROUTES.head } },
+      { label: 'backoffice.nav.tiles', to: { name: ROUTES.tiles } },
+      { label: 'backoffice.nav.footer', to: { name: ROUTES.footer } },
+    ],
+  },
+  {
+    id: 'views',
+    items: [
+      { label: 'backoffice.nav.views', to: { name: ROUTES.views } },
+      { label: 'backoffice.nav.dpp', to: { name: ROUTES.dppConfig } },
+    ],
+  },
+  { id: 'connection', items: [{ label: 'backoffice.nav.server', to: { name: ROUTES.server } }] },
 ];
 </script>
 
@@ -51,8 +68,12 @@ const viewerNav = [
 
     <div class="bo__body">
       <nav :aria-label="t('backoffice.title')" class="bo__nav">
-        <span class="bo__section">{{ t('backoffice.viewer') }}</span>
-        <router-link v-for="n in viewerNav" :key="n.label" :to="n.to" class="nav" active-class="is-active">{{ t(n.label) }}</router-link>
+        <div v-for="g in navGroups" :key="g.id" class="bo__group" :data-test="`nav-${g.id}`">
+          <span :id="`nav-group-${g.id}`" class="bo__section">{{ t(`backoffice.nav.group.${g.id}`) }}</span>
+          <ul class="bo__list" :aria-labelledby="`nav-group-${g.id}`">
+            <li v-for="n in g.items" :key="n.label"><router-link :to="n.to" class="nav" active-class="is-active">{{ t(n.label) }}</router-link></li>
+          </ul>
+        </div>
       </nav>
 
       <main class="bo__main">
@@ -147,6 +168,22 @@ const viewerNav = [
   background: #ffffff;
   border-right: 1px solid #e3e4e7;
   padding: 20px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bo__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bo__group + .bo__group {
+  margin-top: 18px;
+}
+.bo__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;

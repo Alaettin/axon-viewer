@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockRc } from './rcMock';
+import { mockDppSubmodel, mockRc } from './rcMock';
 
 const BASE_URL = 'https://rc.test.dti.neoception.dev/';
 const ITEM = 'VNDP77EV202504291';
@@ -643,4 +643,124 @@ test('„Powered by AXON“ in den Einstellungen ausblenden', async ({ page }) =
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__title')).toBeVisible();
   await expect(page.locator('[data-test=powered-by-axon]')).toHaveCount(0);
+});
+
+test('Backoffice-Menü in Gruppen, ohne Überschrift „Viewer“; DPP hat eine eigene Seite', async ({ page }) => {
+  await login(page);
+  const nav = page.locator('.bo__nav');
+  await expect(nav.locator('.bo__section')).toHaveText(['Gestaltung', 'Inhalte', 'Ansichten', 'Verbindung']);
+  await expect(nav).not.toContainText('Viewer');
+  await expect(nav.locator('[data-test=nav-views] a')).toHaveText(['Ansichten', 'DPP']);
+  await nav.getByRole('link', { name: 'DPP' }).click();
+  await expect(page).toHaveURL(/backoffice\/dpp$/);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Digitaler Produktpass');
+});
+
+/** Wartet auf das Speichern, nach dem die DPP-Inhalte die Dokumentation (nicht) enthalten */
+const dppContentSaved = (page: Page, withHandover: boolean) =>
+  page.waitForResponse((r) => {
+    if (!r.url().endsWith('/api/admin/config') || r.request().method() !== 'PUT' || !r.ok()) return false;
+    const body = JSON.parse(r.request().postData()!) as { dpp?: { contentSpecificationIds: string[] }; draft?: { dpp: { contentSpecificationIds: string[] } } };
+    const ids = (body.dpp ?? body.draft?.dpp)?.contentSpecificationIds ?? [];
+    return ids.includes('0173-1#01-AHF578#003') === withHandover;
+  });
+
+/** Sichtbarer Text der DPP-Seite ohne Kopf- und Fußleiste */
+const dppText = async (page: Page) => (await page.locator('[data-test=dpp-passport]').innerText()) + (await page.locator('.page > main').innerText());
+
+test('DPP aus dem Backoffice: Angaben für alle Assets, Kennungen aus dem Asset, nur gewählte Inhalte', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/ansichten');
+  const on = savedWith(page, '"dpp":true');
+  await page.getByRole('switch', { name: /DPP-Ansicht/ }).click();
+  await on;
+  await page.goto('/backoffice/dpp');
+  await expect(page.locator('[data-test=dpp-source-backoffice]')).toBeChecked();
+  await expect(page.locator('[data-test=dpp-auto-passportId]')).toContainText('/dpp?itemId=');
+  const op = savedWith(page, '"economicOperatorId":"gxx:op-123"');
+  await page.fill('[data-test=dpp-operatorId]', 'gxx:op-123');
+  await op;
+  const date = savedWith(page, '"lastUpdate":"2026-12-17"');
+  await page.fill('[data-test=dpp-lastUpdate]', '2026-12-17');
+  await date;
+  // nur das Typenschild: Dokumentation abwählen
+  const content = dppContentSaved(page, false);
+  await page.locator('[data-test="dpp-content-0173-1#01-AHF578#003"]').uncheck();
+  await content;
+  await publish(page);
+
+  await page.goto(`/${ITEM}/dpp`);
+  await expect(page.locator('[data-test=dpp-passportId]')).toContainText(`https://viewer-rc.test.dti.neoception.dev/at/dpp?itemId=${ITEM}`);
+  await expect(page.locator('[data-test=dpp-productId]')).toContainText(`https://viewer-rc.test.dti.neoception.dev/at/${ITEM}`);
+  await expect(page.locator('[data-test=dpp-status]')).toHaveText('Aktiv');
+  await expect(page.locator('[data-test=dpp-granularity]')).toContainText('Einzelstück');
+  await expect(page.locator('[data-test=dpp-lastUpdate]')).toContainText('17.12.2026');
+  await expect(page.locator('[data-test=dpp-operatorId]')).toContainText('gxx:op-123');
+  await expect(page.locator('[data-test=dpp-schemaVersion]')).toContainText('ENXXX:v1.0');
+  await expect(page.locator('[data-test=dpp-facilityId]')).toHaveCount(0);
+  const stack = page.locator('[data-test=dpp-contents]');
+  await expect(stack).toHaveAttribute('data-layout', 'list');
+  await expect(stack.locator('> *')).toHaveCount(1);
+  await expect(stack).toContainText('Typenschild');
+  const text = await dppText(page);
+  for (const word of ['Teilmodell', 'semanticId', 'AAS']) expect(text).not.toContain(word);
+  // dritter Reiter, aktiv
+  await expect(page.locator('header .seg')).toHaveText(['Business', 'AAS-Experte', 'DPP']);
+  await expect(page.locator('header .seg[aria-current=page]')).toHaveText('DPP');
+  // Kennung des Passes als Adresse
+  await page.goto(`/dpp?itemId=${ITEM}`);
+  await expect(page).toHaveURL(new RegExp(`/${ITEM}/dpp$`));
+  await expect(page.locator('[data-test=dpp-passport]')).toBeVisible();
+  // mobil: drei Einträge im Ansichtsmenü
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-test=view-menu-btn]').click();
+  const menu = page.locator('[data-test=view-menu]');
+  await expect(menu.locator('a')).toHaveText(['Business', 'AAS-Experte', 'DPP']);
+  await expect(menu.locator('a[aria-current=page]')).toHaveText('DPP');
+});
+
+test('DPP aus dem Teilmodell: Angaben und Inhalte je Asset', async ({ page, context }) => {
+  test.skip(process.env.E2E_MOCK !== '1', 'braucht das DppMetadata-Teilmodell aus dem Mock');
+  await mockDppSubmodel(context);
+  await login(page);
+  await page.goto('/backoffice/dpp');
+  const src = savedWith(page, '"source":"submodel"');
+  await page.locator('[data-test=dpp-source-submodel]').check();
+  await src;
+  await expect(page.locator('[data-test=dpp-fields]')).toHaveCount(0);
+  await publish(page);
+
+  await page.goto(`/${ITEM}/dpp`);
+  await expect(page.locator('[data-test=dpp-passportId]')).toContainText('https://example.org/dpp/4711');
+  await expect(page.locator('[data-test=dpp-productId]')).toContainText('https://example.org/4711');
+  await expect(page.locator('[data-test=dpp-granularity]')).toContainText('Charge');
+  await expect(page.locator('[data-test=dpp-lastUpdate]')).toContainText('22.08.2025');
+  await expect(page.locator('[data-test=dpp-operatorId]')).toContainText('gxx:ppp456789');
+  await expect(page.locator('[data-test=dpp-facilityId]')).toContainText('gxx:xxx987654');
+  // Inhalte aus der Liste des Teilmodells: Dokumentation und Herstellermitteilungen, das Teilmodell selbst nicht
+  const stack = page.locator('[data-test=dpp-contents]');
+  await expect(stack.locator('> *')).toHaveCount(2);
+  await expect(stack).toContainText('Dokumentation');
+  await expect(stack.locator('[data-submodel=DppMetadata]')).toHaveCount(0);
+});
+
+test('DPP aus dem Teilmodell, Asset ohne Pass: Hinweis; danach DPP wieder aus', async ({ page }) => {
+  await page.goto(`/${ITEM}/dpp`);
+  await expect(page.locator('[data-test=dpp-none]')).toContainText('Für dieses Produkt liegt kein digitaler Produktpass vor.');
+  // zurücksetzen: Quelle Backoffice, alle Inhalte, DPP-Ansicht aus
+  await login(page);
+  await page.goto('/backoffice/dpp');
+  const src = savedWith(page, '"source":"backoffice"');
+  await page.locator('[data-test=dpp-source-backoffice]').check();
+  await src;
+  const content = dppContentSaved(page, true);
+  await page.locator('[data-test="dpp-content-0173-1#01-AHF578#003"]').check();
+  await content;
+  await page.goto('/backoffice/ansichten');
+  const off = savedWith(page, '"dpp":false');
+  await page.getByRole('switch', { name: /DPP-Ansicht/ }).click();
+  await off;
+  await publish(page);
+  await page.goto(`/${ITEM}/dpp`);
+  await expect(page).toHaveURL(new RegExp(`/${ITEM}$`));
 });

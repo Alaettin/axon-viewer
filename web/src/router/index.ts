@@ -10,6 +10,7 @@ export const ROUTES = {
   product: 'product',
   business: 'business',
   expert: 'expert',
+  dpp: 'dpp',
   login: 'bo-login',
   server: 'bo-server',
   branding: 'bo-branding',
@@ -18,12 +19,19 @@ export const ROUTES = {
   tiles: 'bo-tiles',
   icons: 'bo-icons',
   footer: 'bo-footer',
+  dppConfig: 'bo-dpp',
 } as const;
 
 /** AAS-ID als Adresse (ID-Domain + /aas?itemId=): führt auf das Produkt. */
 const fromAasId = (query: LocationQuery): RouteLocationRaw => {
   const { itemId, ...rest } = query;
   return typeof itemId === 'string' && itemId ? { name: ROUTES.product, params: { itemId }, query: rest } : { path: '/' };
+};
+
+/** Kennung des Produktpasses als Adresse (ID-Domain + /dpp?itemId=): führt auf die DPP-Ansicht. */
+const fromDppId = (query: LocationQuery): RouteLocationRaw => {
+  const { itemId, ...rest } = query;
+  return typeof itemId === 'string' && itemId ? { name: ROUTES.dpp, params: { itemId }, query: rest } : { path: '/' };
 };
 
 /**
@@ -34,6 +42,8 @@ const fromAasId = (query: LocationQuery): RouteLocationRaw => {
 export const legacyRoutes: RouteRecordRaw[] = [
   { path: '/aas', redirect: (to) => fromAasId(to.query) },
   { path: '/at/aas', redirect: (to) => fromAasId(to.query) },
+  { path: '/dpp', redirect: (to) => fromDppId(to.query) },
+  { path: '/at/dpp', redirect: (to) => fromDppId(to.query) },
   {
     path: '/at/:itemId',
     redirect: (to) => ({ name: ROUTES.product, params: { itemId: to.params.itemId }, query: to.query }),
@@ -47,7 +57,7 @@ export const legacyRoutes: RouteRecordRaw[] = [
 export function resolveView(requested: ViewKind | null, views: ViewSettings): ViewKind {
   if (requested && views[requested]) return requested;
   if (views[views.default]) return views.default;
-  return views.business ? 'business' : 'expert';
+  return views.business ? 'business' : views.expert ? 'expert' : 'dpp';
 }
 
 export async function viewsEnabled(): Promise<ViewSettings> {
@@ -79,6 +89,7 @@ export function createAppRouter(auth: AuthStore) {
           { path: 'symbole', name: ROUTES.icons, component: () => import('../pages/backoffice/IconsPage.vue') },
           // frühere Seite „Inhalte“ (bis Runde 4): Kopf, Kennzahlen und Kacheln
           { path: 'inhalte', redirect: { name: ROUTES.head } },
+          { path: 'dpp', name: ROUTES.dppConfig, component: () => import('../pages/backoffice/DppPage.vue') },
           { path: 'fusszeile', name: ROUTES.footer, component: () => import('../pages/backoffice/FooterPage.vue') },
         ],
       },
@@ -107,6 +118,14 @@ export function createAppRouter(auth: AuthStore) {
         component: () => import('../pages/ExpertView.vue'),
         beforeEnter: async (to: RouteLocationNormalized) => {
           if (resolveView('expert', await viewsEnabled()) !== 'expert') return { name: ROUTES.product, params: to.params, query: to.query, replace: true };
+        },
+      },
+      {
+        path: '/:itemId/dpp',
+        name: ROUTES.dpp,
+        component: () => import('../pages/DppView.vue'),
+        beforeEnter: async (to: RouteLocationNormalized) => {
+          if (resolveView('dpp', await viewsEnabled()) !== 'dpp') return { name: ROUTES.product, params: to.params, query: to.query, replace: true };
         },
       },
       { path: '/:pathMatch(.*)*', redirect: '/' },

@@ -5,6 +5,7 @@ import { isNotFound } from '../domain/aasErrors';
 import type { Submodel } from '../domain/aasTypes';
 import { headerUses, hintFor, type SubmodelHint } from '../domain/submodelHint';
 import { usePublicConfig } from './usePublicConfig';
+import { inContent, isDppMetadataHint } from '../domain/dppModel';
 
 export interface SubmodelResult {
   id: string;
@@ -22,7 +23,13 @@ export interface SubmodelResult {
  * Die Teilmodelle kommen einzeln an; Ansichten zeigen, was schon da ist.
  * Business im Bedarfsmodus (Backoffice „Ansichten“) lädt sofort nur Kopfquellen, den Rest über `request`.
  */
-export function useAsset(itemId: Ref<string>, opts: { view: 'business' | 'expert' } = { view: 'expert' }) {
+export interface UseAssetOptions {
+  view: 'business' | 'expert' | 'dpp';
+  /** DPP: semanticIds der Inhalte des Passes; bei der Quelle Teilmodell erst nach dessen Laden bekannt */
+  dppContent?: Ref<string[]>;
+}
+
+export function useAsset(itemId: Ref<string>, opts: UseAssetOptions = { view: 'expert' }) {
   const { config, configured, query: configQuery } = usePublicConfig();
   const api = computed(() => (configured.value ? createAasApi(config.value.server) : null));
 
@@ -44,6 +51,10 @@ export function useAsset(itemId: Ref<string>, opts: { view: 'business' | 'expert
   /** Anlass fürs Aufrufprotokoll; null: (noch) nicht laden */
   const reasonFor = (h: SubmodelHint): string | null => {
     if (opts.view === 'expert') return 'Experten-Ansicht';
+    if (opts.view === 'dpp') {
+      if (config.value.dpp.source === 'submodel' && isDppMetadataHint(h)) return 'DPP-Metadaten';
+      return inContent(h.semanticId, opts.dppContent?.value ?? []) ? 'DPP-Inhalt' : null;
+    }
     if (!onDemand.value) return 'Sofort laden';
     const uses = headerUses(h, config.value.header);
     if (uses.length) return `Kopf: ${uses.join(', ')}`;

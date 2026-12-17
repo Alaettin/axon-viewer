@@ -62,3 +62,53 @@ export async function mockRc(context: BrowserContext) {
     return json(route, 404, { Message: 'not mocked' });
   });
 }
+
+/** Teilmodell DppMetadata (IDTA 02099-1) mit eigenen Werten; Inhalte: Dokumentation und Herstellermitteilungen. */
+export const DPP_SM_ID = `https://viewer-rc.test.dti.neoception.dev/at/sm/DppMetadata?itemId=VNDP77EV202504291`;
+const prop = (idShort: string, value: string) => ({ modelType: 'Property', idShort, valueType: 'xs:string', value, semanticId: { type: 'ExternalReference', keys: [{ type: 'GlobalReference', value: `https://admin-shell.io/idta/cds/${idShort}/1` }] } });
+const dppSubmodel = {
+  modelType: 'Submodel',
+  id: DPP_SM_ID,
+  idShort: 'DppMetadata',
+  semanticId: { type: 'ExternalReference', keys: [{ type: 'GlobalReference', value: 'https://admin-shell.io/idta/cds/dppMetadata/1' }] },
+  submodelElements: [
+    prop('digitalProductPassportId', 'https://example.org/dpp/4711'),
+    prop('uniqueProductIdentifier', 'https://example.org/4711'),
+    prop('granularity', 'Batch'),
+    prop('dppSchemaVersion', 'ENXXX:v1.0'),
+    prop('dppStatus', 'Active'),
+    { ...prop('lastUpdate', '2025-08-22T03:12:00Z'), valueType: 'xs:dateTime' },
+    prop('economicOperatorId', 'gxx:ppp456789'),
+    prop('facilityId', 'gxx:xxx987654'),
+    {
+      modelType: 'SubmodelElementList',
+      idShort: 'contentSpecificationIds',
+      typeValueListElement: 'Property',
+      value: [
+        { modelType: 'Property', valueType: 'xs:string', value: '0173-1#01-AHF578#003' },
+        { modelType: 'Property', valueType: 'xs:string', value: '0173-1#01-AHE582#003' },
+      ],
+    },
+  ],
+};
+
+/**
+ * Zusätzlich zu mockRc: die Schale verweist auf ein DppMetadata-Teilmodell. Später angelegte Routen
+ * gehen in Playwright vor; alles andere fällt an mockRc durch.
+ */
+export async function mockDppSubmodel(context: BrowserContext) {
+  await context.route('https://rc.test.dti.neoception.dev/**', async (route) => {
+    const url = new URL(route.request().url());
+    const [, kind, id, ...rest] = url.pathname.split('/');
+    if (route.request().method() === 'GET' && kind === 'shells' && fromB64(id!) === fixture.shell.id && !rest.length) {
+      await new Promise((r) => setTimeout(r, DELAY_MS));
+      const ref = { type: 'ModelReference', keys: [{ type: 'Submodel', value: DPP_SM_ID }], referredSemanticId: dppSubmodel.semanticId };
+      return json(route, 200, { ...fixture.shell, submodels: [...fixture.shell.submodels, ref] });
+    }
+    if (route.request().method() === 'GET' && kind === 'submodels' && fromB64(id!) === DPP_SM_ID && !rest.length) {
+      await new Promise((r) => setTimeout(r, DELAY_MS));
+      return json(route, 200, dppSubmodel);
+    }
+    return route.fallback();
+  });
+}

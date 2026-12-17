@@ -29,6 +29,7 @@ const entries = computed(() =>
     [
       { kind: 'business', route: ROUTES.business, label: t('common.business') },
       { kind: 'expert', route: ROUTES.expert, label: t('common.expert') },
+      { kind: 'dpp', route: ROUTES.dpp, label: t('common.dpp') },
     ] as const
   ).filter((e) => views.value[e.kind]),
 );

@@ -86,7 +86,7 @@ export const serverSchema = z.object({
   testItemId: z.string(),
 });
 
-export const VIEW_KINDS = ['business', 'expert'] as const;
+export const VIEW_KINDS = ['business', 'expert', 'dpp'] as const;
 export const LOADING_MODES = ['eager', 'onDemand'] as const;
 export const LAYOUTS = ['tiles', 'list'] as const;
 
@@ -100,13 +100,15 @@ export const viewsSchema = z
   .object({
     business: z.boolean(),
     expert: z.boolean(),
-    /** Ansicht unter /<ItemID>; die andere bleibt über ihren eigenen Pfad erreichbar */
+    /** Digitaler Produktpass nach IDTA 02099-1 */
+    dpp: z.boolean(),
+    /** Ansicht unter /<ItemID>; die anderen bleiben über ihren eigenen Pfad erreichbar */
     default: z.enum(VIEW_KINDS),
     /** Business: alle Teilmodelle sofort laden oder erst beim Aufklappen (Kopfquellen immer sofort) */
     loading: z.enum(LOADING_MODES),
     layouts: layoutsSchema,
   })
-  .refine((v) => v.business || v.expert, { message: 'Mindestens eine Ansicht muss eingeschaltet sein' })
+  .refine((v) => v.business || v.expert || v.dpp, { message: 'Mindestens eine Ansicht muss eingeschaltet sein' })
   .refine((v) => v[v.default], { message: 'Die Standardansicht muss eingeschaltet sein' });
 
 /** Gestaltung des Kopfs: Bühne (Bild auf ruhiger Fläche), Farbfläche (Hero-Farbe, Bildkarte ragt hinein), Kompakt */
@@ -314,6 +316,45 @@ export function defaultFooter(poweredBy = true): z.infer<typeof footerSchema> {
   };
 }
 
+/** semanticId des Teilmodells „Digital Product Passport, Part 1: Metadata“ (IDTA 02099-1, Mai 2026) */
+export const DPP_SEMANTIC_ID = 'https://admin-shell.io/idta/cds/dppMetadata/1';
+/** Woher die Metadaten des Passes kommen: aus dem Teilmodell des Assets oder für alle Assets aus dem Backoffice */
+export const DPP_SOURCES = ['submodel', 'backoffice'] as const;
+
+/** Vorschläge für die Inhalte des Passes (contentSpecificationIds): die bekannten Teilmodelle. */
+export const KNOWN_DPP_CONTENT: readonly { id: string; label: string }[] = [
+  ...(Object.keys(KNOWN_TILE_SEMANTICS) as TileKind[]).flatMap((k) => KNOWN_TILE_SEMANTICS[k] as readonly { id: string; label: string }[]),
+  { id: PCN_SEMANTIC_ID, label: 'Product Change Notifications' },
+];
+
+export const dppSchema = z.object({
+  source: z.enum(DPP_SOURCES),
+  /** dppSchemaVersion; EN 18223 legt noch kein Schema fest, Vorgabe ist das Beispiel der Norm */
+  schemaVersion: shortText,
+  /** dppStatus; die Norm nennt nur das Beispiel „Active“ */
+  status: shortText,
+  /** lastUpdate als Datum (JJJJ-MM-TT) für alle Assets oder leer */
+  lastUpdate: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Datum als JJJJ-MM-TT'),
+  economicOperatorId: shortText,
+  facilityId: shortText,
+  contentSpecificationIds: z.preprocess(
+    (v) => (Array.isArray(v) ? [...new Set(v.map((s) => (typeof s === 'string' ? s.trim() : s)).filter((s) => s !== ''))] : v),
+    z.array(z.string().min(1).max(500)).max(50),
+  ),
+});
+
+export function defaultDpp(): z.infer<typeof dppSchema> {
+  return {
+    source: 'backoffice',
+    schemaVersion: 'ENXXX:v1.0',
+    status: 'Active',
+    lastUpdate: '',
+    economicOperatorId: '',
+    facilityId: '',
+    contentSpecificationIds: (Object.keys(KNOWN_TILE_SEMANTICS) as TileKind[]).flatMap((k) => KNOWN_TILE_SEMANTICS[k].map((s) => s.id as string)),
+  };
+}
+
 /** Ältere Fassungen hatten „Powered by“ unter den Ansichten und weder Kopf, Kacheln noch Fußzeile. */
 function migrateConfig(raw: unknown): unknown {
   if (!raw || typeof raw !== 'object') return raw;
@@ -330,6 +371,7 @@ function migrateConfig(raw: unknown): unknown {
     views.default ??= views.business === false ? 'expert' : 'business';
     views.loading ??= 'eager';
     views.layouts ??= { tiles: true, list: true, default: 'list' };
+    views.dpp ??= false;
     c.views = views;
   }
   if (c.server && typeof c.server === 'object') {
@@ -346,6 +388,7 @@ function migrateConfig(raw: unknown): unknown {
   c.developer ??= { enabled: false };
   c.icons ??= defaultIcons();
   c.sectionHead ??= defaultSectionHead();
+  c.dpp ??= defaultDpp();
   return c;
 }
 
@@ -362,6 +405,7 @@ export const viewerConfigSchema = z.preprocess(
     developer: developerSchema,
     icons: iconsSchema,
     sectionHead: sectionHeadSchema,
+    dpp: dppSchema,
   }),
 );
 
@@ -397,6 +441,8 @@ export type HeaderVariant = (typeof HEADER_VARIANTS)[number];
 export type TileVariants = z.infer<typeof tileVariantsSchema>;
 export type SectionHead = z.infer<typeof sectionHeadSchema>;
 export type IconSettings = z.infer<typeof iconsSchema>;
+export type DppSettings = z.infer<typeof dppSchema>;
+export type DppSource = (typeof DPP_SOURCES)[number];
 export type LayoutKind = (typeof LAYOUTS)[number];
 export type FontWeight = (typeof FONT_WEIGHTS)[number];
 

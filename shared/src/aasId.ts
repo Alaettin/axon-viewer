@@ -6,6 +6,8 @@ export interface DtiIds {
   aasId: string;
   /** ID-Domain + /sm/ProductChangeNotifications?itemId= + Item-ID */
   submodelId: string;
+  /** Kennung des digitalen Produktpasses: die AAS-ID mit „dpp“ statt „aas“ im Pfad */
+  dppId: string;
 }
 
 /**
@@ -24,6 +26,7 @@ export function dtiIds(idDomain: string, itemId: string): DtiIds {
     assetId: `${d}/${id}`,
     aasId: `${d}/aas?itemId=${id}`,
     submodelId: `${d}/sm/ProductChangeNotifications?itemId=${id}`,
+    dppId: `${d}/dpp?itemId=${id}`,
   };
 }
 
