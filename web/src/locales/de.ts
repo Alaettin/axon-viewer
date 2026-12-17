@@ -11,6 +11,7 @@ export default {
     expert: 'AAS-Experte',
     language: 'Sprache',
     poweredBy: 'Powered by AXON · Neoception',
+    poweredByPrefix: 'Powered by',
     loading: 'Wird geladen …',
     retry: 'Erneut versuchen',
     copy: 'Kopieren',

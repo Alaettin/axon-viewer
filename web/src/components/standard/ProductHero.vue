@@ -8,7 +8,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { mdiContentCopy, mdiDownload } from '@mdi/js';
+import { mdiDownload } from '@mdi/js';
 import type { HeaderVariant } from '@axon-viewer/shared';
 import IdLinkQr from './IdLinkQr.vue';
 import ProductPlaceholder from './ProductPlaceholder.vue';
@@ -45,7 +45,7 @@ const downloadLabel = computed(() => t(props.downloading ? 'standard.downloading
 </script>
 
 <template>
-  <div class="ph" :class="[`is-${variant}`, { 'is-mobile': mobile, 'is-pending': pending }]" :data-variant="variant">
+  <div class="ph" :class="[`is-${variant}`, { 'is-mobile': mobile, 'is-pending': pending, 'has-banner': !!banner }]" :data-variant="variant">
     <section class="hero" :aria-busy="pending || undefined">
       <div class="hero__inner">
         <div class="hero__text">
@@ -75,10 +75,6 @@ const downloadLabel = computed(() => t(props.downloading ? 'standard.downloading
               <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiDownload" /></svg>
               <!-- Kompakt mobil steht der Knopf neben dem Bild: kurze Beschriftung, die lange im Tooltip -->
               <span>{{ variant === 'compact' && mobile && !downloading ? t('standard.documents.downloadShort') : downloadLabel }}</span>
-            </button>
-            <button v-if="!mobile && (hero.assetId || hero.productLink)" type="button" class="pill is-ghost" data-test="copy-asset" @click="emit('copy')">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiContentCopy" /></svg>
-              <span>{{ t('standard.copyAssetId') }}</span>
             </button>
           </div>
           <p v-if="pending" class="hero__status">{{ t('standard.headerLoading') }}</p>
@@ -348,6 +344,13 @@ const downloadLabel = computed(() => t(props.downloading ? 'standard.downloading
   gap: 0;
   --av-text: #1b1d26;
   --av-muted: #5e606c;
+}
+/* Mit Banner schließt er direkt an die Farbfläche an; die Karte ragt dann nicht in den Inhalt */
+.is-band.has-banner .hero {
+  margin-bottom: 0;
+}
+.is-band.has-banner .hero__media {
+  margin-bottom: 0;
 }
 .is-band .hero__picture {
   height: 280px;

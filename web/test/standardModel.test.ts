@@ -112,10 +112,10 @@ describe('Kopf während des Ladens', () => {
   const { shell } = rc as unknown as Fixture;
   const ctx = { baseUrl: RC, locale: 'de', itemId: 'VNDP77EV202504291' };
 
-  it('setzt weder idShort noch Item-ID ein, solange eine Kopfquelle lädt', () => {
+  it('setzt keinen idShort ein, solange eine Kopfquelle lädt; die Seriennummer ist sofort die Item-ID', () => {
     const m = buildStandardModel(shell, [], { ...ctx, headerPending: true });
     expect(m.hero.designation).toBeUndefined();
-    expect(m.hero.serial).toBeUndefined();
+    expect(m.hero.serial).toBe('VNDP77EV202504291');
     expect(m.hero.productLink).toBeUndefined();
     expect(m.hero.pending).toBe(true);
   });

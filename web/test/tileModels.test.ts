@@ -36,7 +36,7 @@ describe('Typenschild 4.0 (IDTA-Beispiel)', () => {
   });
 
   it('füllt den Kopf wie bei 3.0', () => {
-    expect(m.hero).toMatchObject({ manufacturer: 'Muster AG', family: 'FLM', designation: 'FLM90X', serial: '12345678' });
+    expect(m.hero).toMatchObject({ manufacturer: 'Muster AG', family: 'FLM', designation: 'FLM90X', serial: ctx.itemId });
   });
 
   it('liest Anschrift, Logo und Kennzeichnung samt Bild', () => {

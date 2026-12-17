@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { mdiAlphaX, mdiEmailOutline, mdiFacebook, mdiInstagram, mdiLinkedin, mdiPhoneOutline, mdiYoutube } from '@mdi/js';
 import { onColor, SOCIAL_NETWORKS, textIn, type FooterSettings, type SocialNetwork } from '@axon-viewer/shared';
 import { usePublicConfig } from '../../composables/usePublicConfig';
+import PoweredBy from './PoweredBy.vue';
 
 /**
  * Fußzeile wie auf Kundenseiten: Firma, Linkspalten, Social Media, Rechtliches, Copyright.
@@ -71,11 +72,11 @@ const tel = (p: string) => `tel:${p.replace(/[^\d+]/g, '')}`;
             <a :href="l.url" :target="isExternal(l.url) ? '_blank' : undefined" :rel="isExternal(l.url) ? 'noopener' : undefined">{{ l.label }}</a>
           </li>
         </ul>
-        <span v-if="f.poweredBy" class="vf__powered">{{ t('common.poweredBy') }}</span>
+        <PoweredBy v-if="f.poweredBy" class="vf__powered" :on-dark="fg.isWhite" />
       </div>
     </div>
   </footer>
-  <footer v-else-if="f.poweredBy" class="vf-min">{{ t('common.poweredBy') }}</footer>
+  <footer v-else-if="f.poweredBy" class="vf-min"><PoweredBy /></footer>
 </template>
 
 <style scoped>

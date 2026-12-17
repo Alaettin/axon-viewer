@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { brandingCssVars, brandingWeights, type Branding } from '@axon-viewer/shared';
 import { ensureFontLoaded } from '../../composables/useBranding';
 import { uploadUrl } from '../../api/viewerApi';
+import PoweredBy from '../viewer/PoweredBy.vue';
 
 const props = defineProps<{ branding: Branding; device: 'desktop' | 'mobile'; expert: boolean; poweredBy: boolean }>();
 const { t } = useI18n();
@@ -49,7 +50,7 @@ const desktop = computed(() => props.device === 'desktop');
           <span class="pv__link">{{ t('backoffice.branding.previewAllDocs') }}</span>
         </div>
       </div>
-      <div v-if="poweredBy" class="pv__foot">{{ t('common.poweredBy') }}</div>
+      <div v-if="poweredBy" class="pv__foot"><PoweredBy :height="14" /></div>
     </div>
   </div>
 </template>

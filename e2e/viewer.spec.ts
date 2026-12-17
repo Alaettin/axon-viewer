@@ -55,6 +55,7 @@ test('AAS-Server einrichten, Verbindung prüfen, veröffentlichen', async ({ pag
 test('Business-Ansicht zeigt Hersteller, Seriennummer und Dokumente', async ({ page }) => {
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__serial-value')).toHaveText(ITEM);
+  await expect(page.locator('[data-test=copy-asset]')).toHaveCount(0);
   await expect(page.locator('.hero__line')).toContainText('VoltaNova GmbH');
   await expect(page.locator('#dokumente [data-test=document]')).toHaveCount(2);
   // Kacheln untereinander, nicht nebeneinander
@@ -81,7 +82,8 @@ test('Kopf zeigt während des Ladens Platzhalter, nie den idShort der Schale', a
   await expect(page.locator('.hero__status')).toHaveText('Produktdaten werden geladen');
   await expect(page.locator('.hero .sk--title')).toBeVisible();
   await expect(page.locator('.hero__title')).toHaveCount(0);
-  await expect(page.locator('[data-test=hero-serial]')).toHaveCount(0);
+  // Seriennummer ist die Item-ID und steht sofort
+  await expect(page.locator('[data-test=hero-serial]')).toHaveText(ITEM);
   release();
   await expect(page.locator('.hero__title')).toHaveText('Base');
   await expect(page.locator('[data-test=hero-serial]')).toHaveText(ITEM);
@@ -241,7 +243,8 @@ test('Fußzeile einschalten und Banner ausschalten wirkt im Viewer', async ({ pa
   await publish(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('[data-test=footer]')).toContainText('Muster Antriebe GmbH');
-  await expect(page.locator('[data-test=footer]')).toContainText('Powered by AXON');
+  await expect(page.locator('[data-test=footer] [data-test=powered-by-axon]')).toContainText('Powered by');
+  await expect(page.locator('[data-test=footer] [data-test=powered-by-axon] img')).toHaveAttribute('alt', 'AXON Neoception');
   await expect(page.locator('.hero__title')).toBeVisible();
   await expect(page.locator('[data-test=banner]')).toHaveCount(0);
 });
@@ -488,5 +491,5 @@ test('„Powered by AXON“ in den Einstellungen ausblenden', async ({ page }) =
   await publish(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__title')).toBeVisible();
-  await expect(page.getByText('Powered by AXON')).toHaveCount(0);
+  await expect(page.locator('[data-test=powered-by-axon]')).toHaveCount(0);
 });

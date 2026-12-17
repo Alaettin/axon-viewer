@@ -536,7 +536,8 @@ export function buildStandardModel(shell: AssetAdministrationShell, submodels: S
   // Ersatzwerte erst, wenn die Quelle fertig oder fehlgeschlagen ist
   const pending = !!ctx.headerPending;
   const designation = resolveSlot(header.title, submodels, L, () => first(np, NP.designation, L)) ?? (pending ? undefined : (shell.idShort ?? ctx.itemId));
-  const serial = resolveSlot(header.serial, submodels, L, () => first(np, NP.serial, L) ?? (pending ? undefined : ctx.itemId));
+  // Seriennummer ist die Item-ID: unter ihr kennt Axon Core das Produkt, das Typenschild kann abweichen
+  const serial = resolveSlot(header.serial, submodels, L, () => ctx.itemId);
   const uri = first(np, NP.uri, L);
   const productLink = uri && isAbsoluteUrl(uri) && !/\s/.test(uri) ? uri : pending ? undefined : shell.assetInformation.globalAssetId;
 

@@ -73,7 +73,8 @@ export function headerUses(hint: SubmodelHint, header: HeaderSettings): string[]
   const named = (s: string) => !!s && ((!!hint.semanticId && norm(s) === norm(hint.semanticId)) || norm(s) === norm(hint.name));
   for (const key of ['line1', 'line2', 'title', 'serial'] as const) {
     const slot = header[key];
-    if ((slot.mode === 'auto' && hint.kind === 'nameplate') || (slot.mode === 'aas' && named(slot.submodel))) uses.push(SLOT_LABELS[key]);
+    // Automatische Seriennummer ist die Item-ID und braucht kein Teilmodell
+    if ((slot.mode === 'auto' && key !== 'serial' && hint.kind === 'nameplate') || (slot.mode === 'aas' && named(slot.submodel))) uses.push(SLOT_LABELS[key]);
   }
   for (const k of header.kpis) {
     if (k.source.type === 'aas') {

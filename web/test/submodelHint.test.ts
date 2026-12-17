@@ -60,6 +60,11 @@ describe('isHeaderSource', () => {
     expect(isHeaderSource(np, header)).toBe(false);
   });
 
+  it('automatische Seriennummer allein holt kein Typenschild (sie ist die Item-ID)', () => {
+    const header = { ...noKpis(), line1: { mode: 'none' as const }, line2: { mode: 'none' as const }, title: { mode: 'none' as const }, serial: { mode: 'auto' as const } };
+    expect(isHeaderSource(np, header)).toBe(false);
+  });
+
   it('eingebaute Kennzahl holt genau ihre Spezialkachel', () => {
     const header = { ...noKpis(), line1: { mode: 'none' as const }, line2: { mode: 'none' as const }, title: { mode: 'none' as const }, serial: { mode: 'none' as const } };
     header.kpis = [{ label: { en: '', de: '' }, source: { type: 'co2' } }];
@@ -78,6 +83,6 @@ describe('isHeaderSource', () => {
     header.kpis.push({ label: { en: '', de: '' }, source: { type: 'aas', submodel: 'https://neoception.com/test/us11381/sm/Units/semantic', property: 'X' } });
     const hints = (rc.shell.submodels as Reference[]).map((r) => hintFor(r, tiles)!);
     expect(hints.map((h) => isHeaderSource(h, header))).toEqual([false, true, false, false, true]);
-    expect(headerUses(np, header)).toEqual(['Zeile 1', 'Zeile 2', 'Titel', 'Seriennummer']);
+    expect(headerUses(np, header)).toEqual(['Zeile 1', 'Zeile 2', 'Titel']);
   });
 });

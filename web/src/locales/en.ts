@@ -12,6 +12,7 @@ const en: typeof de = {
     expert: 'AAS expert',
     language: 'Language',
     poweredBy: 'Powered by AXON · Neoception',
+    poweredByPrefix: 'Powered by',
     loading: 'Loading …',
     retry: 'Try again',
     copy: 'Copy',

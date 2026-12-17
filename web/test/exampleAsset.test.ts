@@ -18,7 +18,7 @@ describe('Beispiel-Asset für die Vorschau', () => {
       expect(m.hero.manufacturer).toBe('Musterwerk GmbH');
       expect(m.hero.family).toBeTruthy();
       expect(m.hero.designation).toMatch(/MU 400/);
-      expect(m.hero.serial).toBe('0815-2026-00042');
+      expect(m.hero.serial).toBe(ex.itemId);
       expect(m.hero.productLink).toBe('https://example.com/produkte/mu-400');
       expect(m.hero.thumbnailUrl).toBe(`${ORIGIN}/example/product.svg`);
       expect(m.kpis.map((k) => k.key)).toEqual(['documents', 'co2', 'protection', 'year']);
