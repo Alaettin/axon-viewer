@@ -25,6 +25,7 @@ import { useAdminStore } from '../../di/inject';
 import { uploadUrl, type UploadSlot } from '../../api/viewerApi';
 import { useFontCatalog } from '../../composables/useFontCatalog';
 import { notify } from '../../composables/useNotify';
+import { confirmDialog } from '../../composables/useConfirm';
 import keyvisual from '../../assets/ds/keyvisual.svg';
 
 const { t } = useI18n();
@@ -70,7 +71,14 @@ async function savePreset() {
   }
 }
 async function deletePreset(id: string, name: string) {
-  if (!window.confirm(t('backoffice.branding.deleteConfirm', { name }))) return;
+  const ok = await confirmDialog({
+    title: t('backoffice.branding.deleteConfirm', { name }),
+    text: t('backoffice.branding.deleteText'),
+    confirmLabel: t('backoffice.branding.deleteYes'),
+    cancelLabel: t('common.cancel'),
+    danger: true,
+  });
+  if (!ok) return;
   try {
     await admin.deletePreset(id);
   } catch (err) {
@@ -372,7 +380,7 @@ function exportTokens() {
         </div>
         <div class="sp-row">
           <span class="sp-tag">{{ t('backoffice.branding.buttons') }}</span>
-          <span class="sp-btn">{{ t('standard.contact.request') }}</span>
+          <span class="sp-btn">{{ t('standard.download') }}</span>
         </div>
       </section>
     </div>

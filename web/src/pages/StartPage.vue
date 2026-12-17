@@ -19,7 +19,7 @@ const input = ref('');
 
 function open() {
   const id = itemIdFromInput(input.value);
-  if (id) void router.push({ name: ROUTES.standard, params: { itemId: id } });
+  if (id) void router.push({ name: ROUTES.product, params: { itemId: id } });
 }
 </script>
 

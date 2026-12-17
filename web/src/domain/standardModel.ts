@@ -22,16 +22,6 @@ import {
 import { buildDataTree, readableValue, type DataNode } from './dataTree';
 import { resolveKpis, resolveSlot, type ResolvedKpi } from './headerModel';
 
-/**
- * Teilmodelle ohne eigene Einstellung im Backoffice: semanticId zuerst, idShort als Ersatz.
- * Typenschild, Dokumentation, Technische Daten und CO₂ kommen aus `config.tiles`.
- */
-export const SM = {
-  contact: { idShort: ['ContactInformation', 'ContactInformations'], semantic: [/ContactInformation/i] },
-  hierarchy: { idShort: ['HierarchicalStructures'], semantic: [/HierarchicalStructures/i] },
-  pcn: { idShort: ['ProductChangeNotifications'], semantic: ['0173-1#01-AHE582', /ProductChangeNotification/i] },
-} satisfies Record<string, SemanticMatcher>;
-
 export interface Field {
   /** Schlüssel für die Übersetzung, oder fertiger Text bei freien Daten */
   key: string;
@@ -68,15 +58,6 @@ export interface CarbonPart {
   phases: string[];
   value: number;
   label: string;
-}
-
-export interface LifecycleEvent {
-  kind: 'produced' | 'record' | 'milestone';
-  /** freier Titel (PCN) oder Code des Meilensteins (EOS, LTD, EOP …) */
-  text?: string;
-  date: string;
-  dateLabel: string;
-  done: boolean;
 }
 
 interface WithTree {
@@ -119,9 +100,6 @@ export interface StandardModel {
     published?: string;
     expires?: string;
   };
-  lifecycle?: { events: LifecycleEvent[]; tree?: DataNode[] };
-  contact?: WithTree & { company?: string; person?: string; phone?: string; email?: string; address?: string };
-  structure?: WithTree & { root: string; children: string[] };
   others: (WithTree & { idShort: string; title: string })[];
 }
 
@@ -470,57 +448,6 @@ function buildCarbon(sm: Submodel, ctx: BuildContext): NonNullable<StandardModel
   return { submodelId: sm.id, tree: buildDataTree(sm, ctx), total: formatNumber(String(total), ctx.locale), parts, methods: [...methods], reference, published, expires };
 }
 
-function buildContact(sm: Submodel, ctx: BuildContext) {
-  const els = sm.submodelElements;
-  const v = (m: SemanticMatcher) => displayValue(findDeep(els, m), ctx.locale);
-  const street = v({ idShort: ['Street'] });
-  const zip = v({ idShort: ['Zipcode'] });
-  const city = v({ idShort: ['CityTown'] });
-  const contact = {
-    company: v({ idShort: ['Company'] }),
-    person: [v({ idShort: ['FirstName'] }), v({ idShort: ['NameOfContact'] })].filter(Boolean).join(' ') || undefined,
-    phone: v({ idShort: ['TelephoneNumber'] }),
-    email: v({ idShort: ['EmailAddress'] }),
-    address: [street, [zip, city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || undefined,
-  };
-  return Object.values(contact).some(Boolean) ? { submodelId: sm.id, tree: buildDataTree(sm, ctx), ...contact } : undefined;
-}
-
-function buildStructure(sm: Submodel, ctx: BuildContext) {
-  const entry = findChild(sm.submodelElements, { idShort: ['EntryNode'] }) ?? (sm.submodelElements ?? []).find((e) => e.modelType === 'Entity');
-  if (!entry) return undefined;
-  const name = (e: SubmodelElement) => pickLang(e.displayName, ctx.locale) ?? e.idShort ?? '';
-  const children = childrenOf(entry).filter((e) => e.modelType === 'Entity').map(name);
-  return { submodelId: sm.id, tree: buildDataTree(sm, ctx), root: name(entry), children };
-}
-
-function buildLifecycle(nameplate: Submodel | undefined, pcn: Submodel | undefined, ctx: BuildContext): LifecycleEvent[] {
-  const today = ctx.today ?? new Date().toISOString().slice(0, 10);
-  const events: Omit<LifecycleEvent, 'dateLabel' | 'done'>[] = [];
-  const produced = first(nameplate?.submodelElements, NP.date, ctx.locale);
-  if (produced) events.push({ kind: 'produced', date: produced });
-  const records = findChild(pcn?.submodelElements, { idShort: ['Records'] });
-  for (const rec of records ? childrenOf(records) : []) {
-    const kids = childrenOf(rec);
-    const date = displayValue(findChild(kids, { idShort: ['DateOfRecord'] }), ctx.locale);
-    const info = findChild(kids, { idShort: ['PcnChangeInformation'] });
-    const title = displayValue(findChild(info ? childrenOf(info) : [], { idShort: ['ChangeTitle'] }), ctx.locale) ?? displayValue(findChild(kids, { idShort: ['PcnType'] }), ctx.locale);
-    if (date) events.push({ kind: 'record', text: title, date });
-    const milestones = findChild(kids, { idShort: ['LifeCycleData'] });
-    for (const m of milestones ? childrenOf(milestones) : []) {
-      const mk = childrenOf(m);
-      const code = displayValue(findChild(mk, { idShort: ['MilestoneClassification'] }), ctx.locale);
-      const d = displayValue(findChild(mk, { idShort: ['DateOfValidity'] }), ctx.locale);
-      if (code && d) events.push({ kind: 'milestone', text: code, date: d });
-    }
-  }
-  // Gleiche Meilensteine mehrerer Meldungen nur einmal
-  const unique = events.filter((e, i) => events.findIndex((x) => x.kind === e.kind && x.text === e.text && x.date === e.date) === i);
-  return unique
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map((e) => ({ ...e, dateLabel: formatDate(e.date, ctx.locale), done: e.date.slice(0, 10) <= today }));
-}
-
 function labelOfSubmodel(sm: Submodel): string {
   return (sm.idShort ?? '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
 }
@@ -531,9 +458,6 @@ export function buildStandardModel(shell: AssetAdministrationShell, submodels: S
   const kinds: TileKind[] = ['nameplate', 'handover', 'technical', 'carbon'];
   const tile: Partial<Record<TileKind, Submodel>> = {};
   for (const k of kinds) tile[k] = submodels.find((s) => isTileSubmodel(s, tiles[k]));
-  const contactSm = findSubmodel(submodels, SM.contact);
-  const hierarchySm = findSubmodel(submodels, SM.hierarchy);
-  const pcnSm = findSubmodel(submodels, SM.pcn);
   // Kopfwerte nimmt die eingebaute Regel aus dem Typenschild, auch wenn dessen Kachel abgeschaltet ist
   const npSource = tile.nameplate ?? submodels.find((s) => isTileSubmodel(s, defaultTiles().nameplate)) ?? findSubmodel(submodels, { idShort: ['Nameplate'] });
   const np = npSource?.submodelElements;
@@ -576,27 +500,13 @@ export function buildStandardModel(shell: AssetAdministrationShell, submodels: S
     const c = buildCarbon(tile.carbon, ctx);
     if (c) model.carbon = c;
   }
-  const events = buildLifecycle(npSource, pcnSm, ctx);
-  // Ohne datierte Einträge zeigt die Lebenszyklus-Kachel nichts; die PCN erscheint dann als eigener Baum
-  if (events.length) model.lifecycle = { events, tree: pcnSm ? buildDataTree(pcnSm, ctx) : undefined };
-  if (contactSm) {
-    const c = buildContact(contactSm, ctx);
-    if (c) model.contact = c;
-  }
-  if (hierarchySm) {
-    const s = buildStructure(hierarchySm, ctx);
-    if (s) model.structure = s;
-  }
-
-  // Alles, was keine Kachel zeigt, erscheint vollständig als eigener Baum
+  // Alles, was keine der vier Spezialkacheln zeigt, erscheint vollständig als eigener Baum.
+  // Weitere Teilmodelle derselben Art ebenfalls: je Art genau eine Spezialkachel.
   const used = new Set<string>();
   if (model.nameplate) used.add(model.nameplate.submodelId);
   if (model.technical) used.add(model.technical.submodelId);
   if (model.documents) used.add(model.documents.submodelId);
   if (model.carbon) used.add(model.carbon.submodelId);
-  if (model.contact) used.add(model.contact.submodelId);
-  if (model.structure) used.add(model.structure.submodelId);
-  if (pcnSm && model.lifecycle?.tree) used.add(pcnSm.id);
   for (const sm of submodels) {
     if (used.has(sm.id)) continue;
     model.others.push({ submodelId: sm.id, idShort: sm.idShort ?? '', title: pickLang(sm.displayName, L) ?? labelOfSubmodel(sm), tree: buildDataTree(sm, ctx) });

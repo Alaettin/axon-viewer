@@ -89,7 +89,13 @@ describe('Vorlagen und Vorgaben', () => {
 
   it('weist Konfiguration ohne Ansicht ab', () => {
     const cfg = defaultConfig();
-    cfg.views = { standard: false, expert: false };
+    cfg.views = { business: false, expert: false, default: 'business', loading: 'eager' };
+    expect(viewerConfigSchema.safeParse(cfg).success).toBe(false);
+  });
+
+  it('weist eine abgeschaltete Standardansicht ab', () => {
+    const cfg = defaultConfig();
+    cfg.views = { business: true, expert: false, default: 'expert', loading: 'eager' };
     expect(viewerConfigSchema.safeParse(cfg).success).toBe(false);
   });
 });
@@ -132,9 +138,14 @@ describe('Migration älterer Konfigurationen', () => {
     const cfg = viewerConfigSchema.parse(alt);
     expect(cfg.footer.poweredBy).toBe(false);
     expect(cfg.footer.enabled).toBe(false);
-    expect(cfg.views).toEqual({ standard: true, expert: true });
+    expect(cfg.views).toEqual({ business: true, expert: true, default: 'business', loading: 'eager' });
     expect(cfg.header.title).toEqual({ mode: 'auto' });
     expect(cfg.tiles.nameplate[0]).toBe('https://admin-shell.io/idta/cds/nameplate/4');
+  });
+
+  it('macht aus der Standard-Ansicht die Business-Ansicht und wählt die Vorgabe passend', () => {
+    const cfg = viewerConfigSchema.parse({ ...alt, views: { standard: false, expert: true } });
+    expect(cfg.views).toEqual({ business: false, expert: true, default: 'expert', loading: 'eager' });
   });
 });
 

@@ -1,9 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mockRc } from './rcMock';
 
 const BASE_URL = 'https://rc.test.dti.neoception.dev/';
 const ITEM = 'VNDP77EV202504291';
 
 test.describe.configure({ mode: 'serial' });
+
+// E2E_MOCK=1: rc aus dem Fixture statt der echten Instanz (siehe rcMock.ts)
+if (process.env.E2E_MOCK === '1') test.beforeEach(({ context }) => mockRc(context));
+
+/** Speichert das Backoffice (400 ms verzögert), wartet auf die PUT-Antwort mit diesem Inhalt. */
+const savedWith = (page: Page, text: string) =>
+  page.waitForResponse((r) => r.url().endsWith('/api/admin/config') && r.request().method() === 'PUT' && r.ok() && r.request().postData()!.includes(text));
 
 async function login(page: Page) {
   await page.goto('/backoffice/login');
@@ -44,11 +52,19 @@ test('AAS-Server einrichten, Verbindung prüfen, veröffentlichen', async ({ pag
   await publish(page);
 });
 
-test('Standard-Ansicht zeigt Hersteller, Seriennummer und Dokumente', async ({ page }) => {
+test('Business-Ansicht zeigt Hersteller, Seriennummer und Dokumente', async ({ page }) => {
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__serial-value')).toHaveText(ITEM);
   await expect(page.locator('.hero__line')).toContainText('VoltaNova GmbH');
-  await expect(page.locator('#dokumente .docs__row')).toHaveCount(2);
+  await expect(page.locator('#dokumente .docs__card')).toHaveCount(2);
+  // Kacheln untereinander, nicht nebeneinander
+  const boxes = await page.locator('.stack > .tile').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
+  expect(new Set(boxes.map(Math.round)).size).toBe(1);
+  // genau eine Kachel je Spezialvorlage: Typenschild und Dokumentation vorne
+  await expect(page.locator('.stack > .tile').nth(0)).toHaveClass(/\bnp\b/);
+  await expect(page.locator('.stack > .tile').nth(1)).toHaveClass(/\bdocs\b/);
+  await expect(page.locator('.np')).toHaveCount(1);
+  await expect(page.locator('.docs')).toHaveCount(1);
   await expect(page.locator('.kpi')).toContainText(['Dokumente']);
 });
 
@@ -142,7 +158,9 @@ test('Experten-Ansicht abschalten entfernt Umschalter und Route', async ({ page 
   await login(page);
   await page.goto('/backoffice/ansichten');
   await page.getByRole('switch', { name: /AAS-Experten-Ansicht/ }).click();
-  await expect(page.getByRole('switch', { name: /Standard-Ansicht/ })).toBeDisabled();
+  await expect(page.getByRole('switch', { name: /Business-Ansicht/ })).toBeDisabled();
+  // Standardansicht kann keine abgeschaltete Ansicht sein
+  await expect(page.locator('[data-test=default-view]').getByRole('radio', { name: 'AAS-Experte' })).toBeDisabled();
   await publish(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__serial-value')).toHaveText(ITEM);
@@ -226,9 +244,101 @@ test('eigene Vorlage speichern, anwenden und löschen; mitgelieferte sind gesper
   await expect(own.getByRole('button', { name: 'Testvorlage', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await own.getByRole('button', { name: 'Testvorlage', exact: true }).click();
   await expect(page.locator('#c-primary')).toHaveValue('#8a2be2');
-  page.once('dialog', (d) => d.accept());
+  // kein Browserfenster: eigene Rückfrage in der App
+  let nativeDialog = false;
+  page.on('dialog', (d) => {
+    nativeDialog = true;
+    void d.dismiss();
+  });
   await own.getByRole('button', { name: 'Vorlage „Testvorlage“ löschen' }).click();
+  const confirm = page.locator('[data-test=confirm]');
+  await expect(confirm).toContainText('Vorlage „Testvorlage“ löschen?');
+  await confirm.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(own.getByRole('button', { name: 'Testvorlage', exact: true })).toHaveCount(1);
+  await own.getByRole('button', { name: 'Vorlage „Testvorlage“ löschen' }).click();
+  await confirm.getByRole('button', { name: 'Löschen' }).click();
   await expect(own.getByRole('button', { name: 'Testvorlage', exact: true })).toHaveCount(0);
+  expect(nativeDialog).toBe(false);
   await page.reload();
   await expect(page.locator('[data-test=own-presets]').getByRole('button', { name: 'Testvorlage', exact: true })).toHaveCount(0);
+});
+
+test('Backoffice hat einen Sprachumschalter', async ({ page }) => {
+  await login(page);
+  const nav = page.locator('.bo__nav');
+  await expect(nav).toContainText('Ansichten');
+  await page.locator('.bo__header').getByRole('button', { name: 'EN', exact: true }).click();
+  await expect(nav).toContainText('Views');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await page.locator('.bo__header').getByRole('button', { name: 'DE', exact: true }).click();
+  await expect(nav).toContainText('Ansichten');
+});
+
+test('Standardansicht Experte: /<ItemID> zeigt die Experten-Ansicht, Business bleibt erreichbar', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/ansichten');
+  const expert = page.getByRole('switch', { name: /AAS-Experten-Ansicht/ });
+  if ((await expert.getAttribute('aria-checked')) !== 'true') await expert.click();
+  const saved = savedWith(page, '"default":"expert"');
+  await page.locator('[data-test=default-view]').getByRole('radio', { name: 'AAS-Experte' }).click();
+  await saved;
+  await publish(page);
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.tree .row').first()).toBeVisible();
+  // Pfad bleibt /<ItemID> (die Experten-Ansicht ergänzt nur ?sm=)
+  expect(new URL(page.url()).pathname).toBe(`/${ITEM}`);
+  await page.getByRole('link', { name: 'Business' }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/${ITEM}/business$`));
+  await expect(page.locator('.hero__serial-value')).toHaveText(ITEM);
+  // zurück auf Business als Standard
+  await page.goto('/backoffice/ansichten');
+  const back = savedWith(page, '"default":"business"');
+  await page.locator('[data-test=default-view]').getByRole('radio', { name: 'Business' }).click();
+  await back;
+  await publish(page);
+});
+
+test('Laden beim Aufklappen: erst nur Kopfquellen, der Rest beim Öffnen der Kachel', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/ansichten');
+  const saved = savedWith(page, '"loading":"onDemand"');
+  await page.locator('[data-test=loading-mode]').getByText('Beim Aufklappen', { exact: true }).click();
+  await saved;
+  await publish(page);
+  await page.goto(`/${ITEM}?aufrufe=1`);
+  const log = page.locator('[data-test=call-log]');
+  await expect(log).toBeVisible();
+  await expect(page.locator('.np .np__grid')).toBeVisible();
+  const head = log.locator('[data-test=call-log-row]', { hasText: 'Kopfquelle' });
+  await expect(head).toHaveCount(2);
+  await expect(head.first()).toContainText('/submodels/{https://viewer-rc.test.dti.neoception.dev/at/sm/');
+  await expect(log.locator('[data-test=call-log-row]', { hasText: 'Kachel aufgeklappt' })).toHaveCount(0);
+  const units = page.locator('[data-test=submodel-tile][data-submodel=US11381_Units]');
+  const toggle = units.locator('[data-test=tile-toggle]');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(units).toContainText('Zum Laden aufklappen');
+  await toggle.click();
+  await expect(units.locator('.tree__row')).toHaveCount(5);
+  await expect(log.locator('[data-test=call-log-row]', { hasText: 'Kachel aufgeklappt' })).toHaveCount(1);
+  // zurück auf sofort laden
+  await page.goto('/backoffice/ansichten');
+  const back = savedWith(page, '"loading":"eager"');
+  await page.locator('[data-test=loading-mode]').getByText('Sofort', { exact: true }).click();
+  await back;
+  await publish(page);
+});
+
+test('Inhalte: Vorschau des Kopfbereichs folgt dem Entwurf', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/inhalte');
+  const preview = page.locator('[data-testid=header-preview]');
+  await page.locator('[data-test=load-test-asset]').click();
+  await expect(page.locator('[data-test=header-preview-card]')).toContainText(`Test-Asset ${ITEM}`);
+  await expect(preview.locator('.hero__serial-value')).toHaveText(ITEM);
+  await expect(preview.locator('.hero__line')).toContainText('VoltaNova GmbH');
+  await page.fill('#slot-title-de', 'Vorschaupumpe');
+  await expect(preview.locator('.hero__title')).toHaveText('Vorschaupumpe');
+  await page.getByRole('button', { name: 'Mobil' }).first().click();
+  await expect(preview.locator('.mkpi').first()).toBeVisible();
 });

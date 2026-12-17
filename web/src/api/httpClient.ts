@@ -31,7 +31,22 @@ export interface RawResponse<T> {
   contentType: string;
 }
 
+/** Ein abgeschlossener Aufruf, für das Aufrufprotokoll. */
+export interface CallRecord {
+  method: string;
+  url: string;
+  path: string;
+  /** HTTP-Status; 0 bei Abbruch, Zeitüberschreitung oder Netzfehler */
+  status: number;
+  ms: number;
+  bytes: number;
+  reason?: string;
+  error?: string;
+}
+
 export interface HttpClientOptions {
+  /** wird nach jedem Aufruf gerufen, auch bei Fehlern */
+  onCall?: (rec: CallRecord) => void;
   baseUrl: string;
   /** liefert das Token für den Authorization-Kopf */
   getToken?: () => string | null;
@@ -46,6 +61,8 @@ export interface RequestOptions {
   timeoutMs?: number;
   /** Antwort als Blob statt JSON oder Text, z. B. für Pakete und Bilder */
   responseType?: 'blob';
+  /** Anlass des Aufrufs, nur fürs Aufrufprotokoll */
+  reason?: string;
 }
 
 export type HttpClient = ReturnType<typeof createHttpClient>;
@@ -71,10 +88,15 @@ export function createHttpClient(opts: HttpClientOptions) {
     const onAbort = () => ctrl.abort(ro.signal?.reason);
     ro.signal?.addEventListener('abort', onAbort);
     const started = performance.now();
+    let status = 0;
+    let bytes = 0;
+    let failure: string | undefined;
     try {
       const res = await fetch(url, { method, headers, body: payload, signal: ctrl.signal });
+      status = res.status;
       const contentType = res.headers.get('content-type') ?? '';
       const buf = await res.arrayBuffer();
+      bytes = buf.byteLength;
       const elapsed = Math.round(performance.now() - started);
       let data: unknown = null;
       if (ro.responseType === 'blob' && res.ok) data = new Blob([buf], { type: contentType });
@@ -88,9 +110,11 @@ export function createHttpClient(opts: HttpClientOptions) {
       }
       return { data: data as T, status: res.status, bytes: buf.byteLength, ms: elapsed, contentType };
     } catch (e) {
-      if (ctrl.signal.aborted && ctrl.signal.reason instanceof TimeoutError) throw ctrl.signal.reason;
-      throw e;
+      const err = ctrl.signal.aborted && ctrl.signal.reason instanceof TimeoutError ? ctrl.signal.reason : e;
+      failure = err instanceof Error ? err.message : String(err);
+      throw err;
     } finally {
+      opts.onCall?.({ method, url, path, status, ms: Math.round(performance.now() - started), bytes, reason: ro.reason, error: failure });
       clearTimeout(timer);
       ro.signal?.removeEventListener('abort', onAbort);
     }

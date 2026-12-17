@@ -2,11 +2,13 @@ import { createRouter, createWebHistory, type LocationQuery, type RouteLocationN
 import type { AuthStore } from '../di/authStore';
 import { queryClient } from '../plugins/query';
 import { ensurePublicConfig } from '../composables/usePublicConfig';
-import { defaultConfig } from '@axon-viewer/shared';
+import { defaultConfig, type ViewKind, type ViewSettings } from '@axon-viewer/shared';
 
 export const ROUTES = {
   start: 'start',
-  standard: 'standard',
+  /** /<ItemID>: die im Backoffice gewählte Standardansicht */
+  product: 'product',
+  business: 'business',
   expert: 'expert',
   login: 'bo-login',
   server: 'bo-server',
@@ -19,7 +21,7 @@ export const ROUTES = {
 /** AAS-ID als Adresse (ID-Domain + /aas?itemId=): führt auf das Produkt. */
 const fromAasId = (query: LocationQuery): RouteLocationRaw => {
   const { itemId, ...rest } = query;
-  return typeof itemId === 'string' && itemId ? { name: ROUTES.standard, params: { itemId }, query: rest } : { path: '/' };
+  return typeof itemId === 'string' && itemId ? { name: ROUTES.product, params: { itemId }, query: rest } : { path: '/' };
 };
 
 /**
@@ -32,11 +34,21 @@ export const legacyRoutes: RouteRecordRaw[] = [
   { path: '/at/aas', redirect: (to) => fromAasId(to.query) },
   {
     path: '/at/:itemId',
-    redirect: (to) => ({ name: ROUTES.standard, params: { itemId: to.params.itemId }, query: to.query }),
+    redirect: (to) => ({ name: ROUTES.product, params: { itemId: to.params.itemId }, query: to.query }),
   },
 ];
 
-async function viewsEnabled() {
+/**
+ * Welche Ansicht gezeigt wird: die ausdrücklich gewählte, sofern eingeschaltet, sonst die Standardansicht.
+ * Eine abgeschaltete Standardansicht weist das Schema ab; zur Sicherheit greift dann die eingeschaltete.
+ */
+export function resolveView(requested: ViewKind | null, views: ViewSettings): ViewKind {
+  if (requested && views[requested]) return requested;
+  if (views[views.default]) return views.default;
+  return views.business ? 'business' : 'expert';
+}
+
+export async function viewsEnabled(): Promise<ViewSettings> {
   try {
     const { config } = await ensurePublicConfig(queryClient);
     return (config ?? defaultConfig()).views;
@@ -68,11 +80,19 @@ export function createAppRouter(auth: AuthStore) {
       ...legacyRoutes,
       {
         path: '/:itemId',
-        name: ROUTES.standard,
+        name: ROUTES.product,
+        component: () => import('../pages/ProductView.vue'),
+        // Konfiguration vorab laden, damit die Seite nicht erst die falsche Ansicht zeigt
+        beforeEnter: async () => {
+          await viewsEnabled();
+        },
+      },
+      {
+        path: '/:itemId/business',
+        name: ROUTES.business,
         component: () => import('../pages/StandardView.vue'),
         beforeEnter: async (to: RouteLocationNormalized) => {
-          const v = await viewsEnabled();
-          if (!v.standard && v.expert) return { name: ROUTES.expert, params: to.params, replace: true };
+          if (resolveView('business', await viewsEnabled()) !== 'business') return { name: ROUTES.product, params: to.params, query: to.query, replace: true };
         },
       },
       {
@@ -80,8 +100,7 @@ export function createAppRouter(auth: AuthStore) {
         name: ROUTES.expert,
         component: () => import('../pages/ExpertView.vue'),
         beforeEnter: async (to: RouteLocationNormalized) => {
-          const v = await viewsEnabled();
-          if (!v.expert) return { name: ROUTES.standard, params: to.params, replace: true };
+          if (resolveView('expert', await viewsEnabled()) !== 'expert') return { name: ROUTES.product, params: to.params, query: to.query, replace: true };
         },
       },
       { path: '/:pathMatch(.*)*', redirect: '/' },

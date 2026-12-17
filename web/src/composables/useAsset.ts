@@ -3,20 +3,26 @@ import { useQueries, useQuery } from '@tanstack/vue-query';
 import { createAasApi, type RawResponse } from '../api/aasApi';
 import { isNotFound } from '../domain/aasErrors';
 import type { Submodel } from '../domain/aasTypes';
+import { hintFor, isHeaderSource, type SubmodelHint } from '../domain/submodelHint';
 import { usePublicConfig } from './usePublicConfig';
 
 export interface SubmodelResult {
   id: string;
+  /** was die Schale vor dem Laden über das Teilmodell verrät */
+  hint: SubmodelHint;
   raw?: RawResponse<Submodel>;
   error?: Error;
   loading: boolean;
+  /** angefordert: sofort geladen, Kopfquelle oder aufgeklappt */
+  wanted: boolean;
 }
 
 /**
- * Lädt die Verwaltungsschale zu einer Item-ID und danach alle Teilmodelle parallel.
+ * Lädt die Verwaltungsschale zu einer Item-ID und danach die Teilmodelle parallel.
  * Die Teilmodelle kommen einzeln an; Ansichten zeigen, was schon da ist.
+ * Business im Bedarfsmodus (Backoffice „Ansichten“) lädt sofort nur Kopfquellen, den Rest über `request`.
  */
-export function useAsset(itemId: Ref<string>) {
+export function useAsset(itemId: Ref<string>, opts: { view: 'business' | 'expert' } = { view: 'expert' }) {
   const { config, configured, query: configQuery } = usePublicConfig();
   const api = computed(() => (configured.value ? createAasApi(config.value.server) : null));
 
@@ -26,36 +32,62 @@ export function useAsset(itemId: Ref<string>) {
     enabled: computed(() => !!api.value && !!itemId.value),
   });
 
-  const submodelIds = computed(() =>
-    (shellQuery.data.value?.data.submodels ?? [])
-      .map((ref) => ref.keys?.find((k) => k.type === 'Submodel')?.value ?? ref.keys?.[0]?.value)
-      .filter((id): id is string => !!id),
+  const hints = computed(() =>
+    (shellQuery.data.value?.data.submodels ?? []).map((ref) => hintFor(ref, config.value.tiles)).filter((h): h is SubmodelHint => !!h),
   );
+  const submodelIds = computed(() => hints.value.map((h) => h.id));
+
+  const onDemand = computed(() => opts.view === 'business' && config.value.views.loading === 'onDemand');
+  /** im Bedarfsmodus aufgeklappte Teilmodelle */
+  const requested = ref(new Set<string>());
+  watch(itemId, () => (requested.value = new Set()));
+  /** Anlass fürs Aufrufprotokoll; null: (noch) nicht laden */
+  const reasonFor = (h: SubmodelHint): string | null => {
+    if (opts.view === 'expert') return 'Experten-Ansicht';
+    if (!onDemand.value) return 'Sofort laden';
+    if (isHeaderSource(h, config.value.header)) return 'Kopfquelle';
+    return requested.value.has(h.id) ? 'Kachel aufgeklappt' : null;
+  };
 
   const submodelQueries = useQueries({
     queries: computed(() =>
-      submodelIds.value.map((id) => ({
-        queryKey: ['submodel', api.value?.baseUrl, id],
-        queryFn: ({ signal }: { signal: AbortSignal }) => api.value!.submodel(id, signal),
-        enabled: !!api.value,
-      })),
+      hints.value.map((h) => {
+        const reason = reasonFor(h) ?? undefined;
+        return {
+          queryKey: ['submodel', api.value?.baseUrl, h.id],
+          queryFn: ({ signal }: { signal: AbortSignal }) => api.value!.submodel(h.id, signal, reason),
+          enabled: !!api.value && !!reason,
+        };
+      }),
     ),
   });
 
   const results = computed<SubmodelResult[]>(() =>
-    submodelIds.value.map((id, i) => {
+    hints.value.map((hint, i) => {
       const q = submodelQueries.value[i];
-      return { id, raw: q?.data, error: (q?.error as Error | null) ?? undefined, loading: !!q?.isPending && !q?.error };
+      const wanted = reasonFor(hint) !== null || !!q?.data;
+      return { id: hint.id, hint, raw: q?.data, error: (q?.error as Error | null) ?? undefined, loading: wanted && !!q?.isPending && !q?.error, wanted };
     }),
   );
 
+  /** Teilmodell nachladen, z. B. beim Aufklappen seiner Kachel */
+  function request(id: string) {
+    if (requested.value.has(id)) return;
+    requested.value = new Set([...requested.value, id]);
+  }
+
   /** Geladene Teilmodelle in der Reihenfolge der Schale */
   const submodels = computed(() => results.value.flatMap((r) => (r.raw ? [r.raw.data] : [])));
-  const progress = computed(() => ({
-    total: results.value.length,
-    done: results.value.filter((r) => !r.loading).length,
-    failed: results.value.filter((r) => r.error).length,
-  }));
+  /** fehlgeschlagenes Teilmodell erneut laden */
+  function retry(id: string) {
+    void submodelQueries.value[submodelIds.value.indexOf(id)]?.refetch();
+  }
+
+  // Im Bedarfsmodus zählen nur angeforderte Teilmodelle
+  const progress = computed(() => {
+    const wanted = results.value.filter((r) => r.wanted);
+    return { total: wanted.length, done: wanted.filter((r) => !r.loading).length, failed: wanted.filter((r) => r.error).length };
+  });
 
   const descriptionQuery = useQuery({
     queryKey: computed(() => ['description', api.value?.baseUrl]),
@@ -110,6 +142,9 @@ export function useAsset(itemId: Ref<string>) {
     shell: computed(() => shellQuery.data.value?.data),
     results,
     submodels,
+    onDemand,
+    request,
+    retry,
     progress,
     descriptionQuery,
     online: computed(() => (descriptionQuery.isSuccess.value ? true : descriptionQuery.isError.value ? false : null)),

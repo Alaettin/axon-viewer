@@ -5,6 +5,8 @@ import { defaultConfig } from '@axon-viewer/shared';
 import { usePublicConfig } from './composables/usePublicConfig';
 import { useApplyBranding } from './composables/useBranding';
 import { notice } from './composables/useNotify';
+import AvConfirm from './components/ds/AvConfirm.vue';
+import CallLogPanel from './components/viewer/CallLogPanel.vue';
 
 const route = useRoute();
 const { config } = usePublicConfig();
@@ -24,5 +26,7 @@ watch(notice, (n) => (open.value = !!n));
     <v-snackbar v-model="open" :timeout="3500" :color="notice?.tone === 'error' ? '#c93c3c' : '#1b1d26'">
       {{ notice?.text }}
     </v-snackbar>
+    <AvConfirm />
+    <CallLogPanel />
   </v-app>
 </template>

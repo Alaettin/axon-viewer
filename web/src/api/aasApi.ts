@@ -2,6 +2,7 @@ import { base64Url, dtiIds, normalizeBaseUrl, resolveIdDomain } from '@axon-view
 import type { AssetAdministrationShell, Submodel, SubmodelElement } from '../domain/aasTypes';
 import { isNotFound } from '../domain/aasErrors';
 import { createHttpClient, type RawResponse } from './httpClient';
+import { logCall } from '../stores/callLog';
 
 /** Axon Core antwortet je Aufruf in 3 bis 25 s, daher großzügig. */
 export const AAS_TIMEOUT_MS = 60_000;
@@ -24,7 +25,7 @@ export interface AasTarget {
 /** Lesender Zugriff auf eine Axon-Core-Instanz nach AAS Part 2. */
 export function createAasApi(target: AasTarget) {
   const baseUrl = normalizeBaseUrl(target.baseUrl);
-  const http = createHttpClient({ baseUrl, timeoutMs: AAS_TIMEOUT_MS });
+  const http = createHttpClient({ baseUrl, timeoutMs: AAS_TIMEOUT_MS, onCall: logCall });
   const submodelPath = (submodelId: string) => `/submodels/${base64Url(submodelId)}`;
   const elementPath = (submodelId: string, idShortPath: string) => `${submodelPath(submodelId)}/submodel-elements/${encodeURIComponent(idShortPath)}`;
   const idDomain = resolveIdDomain(target.idDomain, globalThis.location?.origin ?? '');
@@ -35,14 +36,15 @@ export function createAasApi(target: AasTarget) {
     baseUrl,
     shellId,
     shellPath,
-    description: (signal?: AbortSignal) => http.raw<{ profiles?: unknown[] }>('GET', '/description', undefined, { signal, timeoutMs: 15_000 }),
-    shell: (itemId: string, signal?: AbortSignal) => http.raw<AssetAdministrationShell>('GET', shellPath(itemId), undefined, { signal }),
-    submodel: (submodelId: string, signal?: AbortSignal) => http.raw<Submodel>('GET', submodelPath(submodelId), undefined, { signal }),
+    description: (signal?: AbortSignal) => http.raw<{ profiles?: unknown[] }>('GET', '/description', undefined, { signal, timeoutMs: 15_000, reason: 'Erreichbarkeit' }),
+    shell: (itemId: string, signal?: AbortSignal) => http.raw<AssetAdministrationShell>('GET', shellPath(itemId), undefined, { signal, reason: 'Verwaltungsschale' }),
+    /** reason: Anlass fürs Aufrufprotokoll, z. B. „Kopfquelle“ oder „Kachel aufgeklappt“ */
+    submodel: (submodelId: string, signal?: AbortSignal, reason = 'Teilmodell') => http.raw<Submodel>('GET', submodelPath(submodelId), undefined, { signal, reason }),
     /** Einzelnes Element; Listenindizes im Pfad werden mitkodiert ([0] → %5B0%5D). */
     submodelPath,
     elementPath,
     element: (submodelId: string, idShortPath: string, signal?: AbortSignal) =>
-      http.raw<SubmodelElement>('GET', elementPath(submodelId, idShortPath), undefined, { signal }),
+      http.raw<SubmodelElement>('GET', elementPath(submodelId, idShortPath), undefined, { signal, reason: 'Element-Rohdaten' }),
     /** Vorschaubild der Schale; null, wenn der Server keins liefert. */
     thumbnail: async (itemId: string, signal?: AbortSignal): Promise<Blob | null> => {
       try {
@@ -50,6 +52,7 @@ export function createAasApi(target: AasTarget) {
           signal,
           headers: { Accept: 'image/*' },
           responseType: 'blob',
+          reason: 'Vorschaubild',
         });
         return asThumbnail(res);
       } catch (e) {
@@ -63,6 +66,7 @@ export function createAasApi(target: AasTarget) {
         headers: { Accept: 'application/asset-administration-shell-package+xml' },
         responseType: 'blob',
         timeoutMs: 120_000,
+        reason: 'AASX-Download',
       }),
     submodelUrl: (submodelId: string) => `${baseUrl}${submodelPath(submodelId)}`,
   };

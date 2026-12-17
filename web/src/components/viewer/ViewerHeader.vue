@@ -12,9 +12,10 @@ import { usePublicConfig } from '../../composables/usePublicConfig';
 import { useIsMobile } from '../../composables/useIsMobile';
 import { itemIdFromInput } from '../../domain/itemIdInput';
 import { ROUTES } from '../../router';
+import type { ViewKind } from '@axon-viewer/shared';
 
 const props = defineProps<{
-  active?: 'standard' | 'expert';
+  active?: ViewKind;
   itemId?: string;
   /** Experten-Kopf: Base URL und Erreichbarkeit statt Scannen */
   baseUrl?: string;
@@ -26,7 +27,7 @@ const router = useRouter();
 const mobile = useIsMobile();
 const { config } = usePublicConfig();
 const views = computed(() => config.value.views);
-const showNav = computed(() => !!props.itemId && views.value.standard && views.value.expert);
+const showNav = computed(() => !!props.itemId && views.value.business && views.value.expert);
 
 const query = ref(props.active === 'expert' ? (props.itemId ?? '') : '');
 watch(
@@ -41,7 +42,9 @@ const scanOpen = ref(false);
 function go(input: string) {
   const id = itemIdFromInput(input);
   if (!id) return;
-  const name = props.active === 'expert' ? ROUTES.expert : ROUTES.standard;
+  // Die Standardansicht bleibt unter /<ItemID>, die andere unter ihrem eigenen Pfad
+  const active = props.active ?? views.value.default;
+  const name = active === views.value.default ? ROUTES.product : active === 'expert' ? ROUTES.expert : ROUTES.business;
   void router.push({ name, params: { itemId: id } });
 }
 </script>
@@ -52,7 +55,7 @@ function go(input: string) {
     <div class="vh__inner" :class="{ 'is-expert': active === 'expert' }">
       <ViewerLogo :height="active === 'expert' ? 34 : 36" />
       <nav v-if="showNav" :aria-label="t('common.views')" class="seg-group">
-        <router-link class="seg" :to="{ name: ROUTES.standard, params: { itemId } }" :aria-current="active === 'standard' ? 'page' : undefined">{{ t('common.standard') }}</router-link>
+        <router-link class="seg" :to="{ name: ROUTES.business, params: { itemId } }" :aria-current="active === 'business' ? 'page' : undefined">{{ t('common.business') }}</router-link>
         <router-link class="seg" :to="{ name: ROUTES.expert, params: { itemId } }" :aria-current="active === 'expert' ? 'page' : undefined">{{ t('common.expert') }}</router-link>
       </nav>
       <form class="vh__search" role="search" @submit.prevent="go(query)">
@@ -79,7 +82,7 @@ function go(input: string) {
     </header>
     <nav v-if="showNav" :aria-label="t('common.views')" class="vhm__nav" :class="{ 'is-expert': active === 'expert' }">
       <div class="seg-group">
-        <router-link class="seg" :to="{ name: ROUTES.standard, params: { itemId } }" :aria-current="active === 'standard' ? 'page' : undefined">{{ t('common.standard') }}</router-link>
+        <router-link class="seg" :to="{ name: ROUTES.business, params: { itemId } }" :aria-current="active === 'business' ? 'page' : undefined">{{ t('common.business') }}</router-link>
         <router-link class="seg" :to="{ name: ROUTES.expert, params: { itemId } }" :aria-current="active === 'expert' ? 'page' : undefined">{{ t('common.expert') }}</router-link>
       </div>
     </nav>

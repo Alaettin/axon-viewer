@@ -242,3 +242,44 @@ select:focus-visible {
   font-size: 14px;
   color: #43454f;
 }
+
+/* Gestaffeltes Einblenden der Einträge einer Kachel, sobald sie zu sehen ist (Slot-Eigenschaft visible der TileShell) */
+.stagger > * {
+  opacity: 0;
+  translate: 0 10px;
+  transition:
+    opacity 420ms var(--av-ease),
+    translate 420ms var(--av-ease);
+}
+.stagger.is-live > * {
+  opacity: 1;
+  translate: 0 0;
+}
+.stagger.is-live > :nth-child(2) { transition-delay: 40ms; }
+.stagger.is-live > :nth-child(3) { transition-delay: 80ms; }
+.stagger.is-live > :nth-child(4) { transition-delay: 120ms; }
+.stagger.is-live > :nth-child(5) { transition-delay: 160ms; }
+.stagger.is-live > :nth-child(6) { transition-delay: 200ms; }
+.stagger.is-live > :nth-child(7) { transition-delay: 240ms; }
+.stagger.is-live > :nth-child(8) { transition-delay: 280ms; }
+.stagger.is-live > :nth-child(n + 9) { transition-delay: 320ms; }
+@media (prefers-reduced-motion: reduce) {
+  .stagger > * {
+    opacity: 1;
+    translate: none;
+    transition: none;
+  }
+}
+
+/* Vorschau mit eigenem Branding (Backoffice): abgeleitete Werte neu rechnen, sonst hängen sie am AXON-Branding von :root */
+.av-themed {
+  --av-primary-hover: color-mix(in srgb, var(--av-primary) 80%, #000);
+  --av-primary-tint: color-mix(in srgb, var(--av-primary) 10%, #fff);
+  --av-hero-tint: color-mix(in srgb, var(--av-hero) 10%, #fff);
+  --av-hero-soft: color-mix(in srgb, var(--av-hero) 15%, #fff);
+  --av-link-hover: color-mix(in srgb, var(--av-link) 75%, #000);
+  font-family: var(--av-font);
+  font-size: var(--av-base-size);
+  font-weight: var(--av-body-weight);
+  color: var(--av-text);
+}

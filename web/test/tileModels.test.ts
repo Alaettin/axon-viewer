@@ -92,18 +92,14 @@ describe('Alle Daten anzeigen', () => {
   it('kein Teilmodell geht verloren: Kachel oder eigener Baum', () => {
     const m = buildStandardModel(RC.shell, RC.submodels, ctx);
     const shown = new Set([m.nameplate?.submodelId, m.documents?.submodelId, ...m.others.map((o) => o.submodelId)]);
-    // rc: PCN ohne datierte Einträge, also kein Lebenszyklus, sondern ein eigener Baum
-    expect(m.lifecycle).toBeUndefined();
     for (const sm of RC.submodels) expect(shown.has(sm.id)).toBe(true);
   });
 
-  it('mit Lebenszyklus steckt die PCN in dessen Baum', () => {
+  it('die PCN erscheint vollständig als eigener Baum', () => {
     const { shell, submodels } = pf as unknown as Fixture;
     const m = buildStandardModel(shell, submodels, ctx);
     const pcn = submodels.find((s) => s.idShort === 'ProductChangeNotifications')!;
-    expect(m.lifecycle!.events.length).toBeGreaterThan(0);
-    expect(m.lifecycle!.tree!.length).toBe(pcn.submodelElements!.length);
-    expect(m.others.map((o) => o.submodelId)).not.toContain(pcn.id);
+    expect(m.others.find((o) => o.submodelId === pcn.id)!.tree.length).toBe(pcn.submodelElements!.length);
   });
 });
 

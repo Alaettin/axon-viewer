@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { ROUTES, legacyRoutes } from '../src/router/index';
+import { ROUTES, legacyRoutes, resolveView } from '../src/router/index';
 
 const Dummy = { render: () => null };
 
@@ -10,7 +10,7 @@ function router() {
     routes: [
       { path: '/', name: ROUTES.start, component: Dummy },
       ...legacyRoutes,
-      { path: '/:itemId', name: ROUTES.standard, component: Dummy },
+      { path: '/:itemId', name: ROUTES.product, component: Dummy },
     ],
   });
 }
@@ -37,5 +37,19 @@ describe('Pfade des alten Viewers', () => {
 
   it('/aas ohne Item-ID führt auf die Startseite', async () => {
     expect(await land('/aas')).toBe('/');
+  });
+});
+
+describe('Standardansicht', () => {
+  const views = (v: Partial<{ business: boolean; expert: boolean; default: 'business' | 'expert' }>) => ({ business: true, expert: true, default: 'business' as const, loading: 'eager' as const, ...v });
+
+  it('/<ItemID> zeigt die gewählte Standardansicht', () => {
+    expect(resolveView(null, views({ default: 'expert' }))).toBe('expert');
+    expect(resolveView(null, views({ default: 'business' }))).toBe('business');
+  });
+
+  it('ausdrücklicher Pfad gewinnt, solange die Ansicht eingeschaltet ist', () => {
+    expect(resolveView('business', views({ default: 'expert' }))).toBe('business');
+    expect(resolveView('expert', views({ expert: false }))).toBe('business');
   });
 });

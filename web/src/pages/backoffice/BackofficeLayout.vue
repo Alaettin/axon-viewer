@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import axonLogo from '../../assets/ds/axon-logo.svg';
 import AvButton from '../../components/ds/AvButton.vue';
+import LangSwitch from '../../components/viewer/LangSwitch.vue';
 import { useAdminStore, useAuthStore } from '../../di/inject';
 import { ROUTES } from '../../router';
 
@@ -38,6 +39,7 @@ const viewerNav = [
       <div class="bo__header-inner">
         <router-link to="/" :aria-label="t('backoffice.openViewer')"><img :src="axonLogo" alt="AXON Neoception" class="bo__logo" /></router-link>
         <span class="bo__tag">{{ t('backoffice.title') }}</span>
+        <LangSwitch class="bo__lang" />
         <span class="bo__who">{{ t('backoffice.user') }}</span>
         <span class="bo__name">{{ auth.user.value?.name }}</span>
         <span aria-hidden="true" class="bo__avatar">{{ initials }}</span>
@@ -94,8 +96,10 @@ const viewerNav = [
   background: #1b1d26;
   padding: 5px 10px;
 }
-.bo__who {
+.bo__lang {
   margin-left: auto;
+}
+.bo__who {
   font-size: 14px;
   color: #43454f;
 }

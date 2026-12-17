@@ -5,6 +5,7 @@ import { mdiArrowDown, mdiArrowUp, mdiClose } from '@mdi/js';
 import { KNOWN_TILE_SEMANTICS, KPI_BUILTINS, type KpiDef, type Slot, type TileKind } from '@axon-viewer/shared';
 import BoPageHead from '../../components/backoffice/BoPageHead.vue';
 import AasRefPicker from '../../components/backoffice/AasRefPicker.vue';
+import HeaderPreview from '../../components/backoffice/HeaderPreview.vue';
 import I18nInput from '../../components/backoffice/I18nInput.vue';
 import AvButton from '../../components/ds/AvButton.vue';
 import AvSelect from '../../components/ds/AvSelect.vue';
@@ -19,6 +20,7 @@ const header = computed(() => draft.value.header);
 const tiles = computed(() => draft.value.tiles);
 const asset = useTestAsset();
 const options = computed(() => aasPickOptions(asset.submodels.value, locale.value));
+const device = ref<'desktop' | 'mobile'>('desktop');
 const previewHref = computed(() => (asset.testItemId.value ? `/${encodeURIComponent(asset.testItemId.value)}?entwurf=1` : null));
 
 /* Kopfbereich */
@@ -75,6 +77,18 @@ function addCustom(k: TileKind) {
       <AvButton v-if="previewHref" variant="outline" :href="previewHref" target="_blank">{{ t('backoffice.previewDraft') }}</AvButton>
     </template>
   </BoPageHead>
+
+  <section class="bo-card" data-test="header-preview-card">
+    <div class="card-head">
+      <h2 class="bo-card__title">{{ t('backoffice.content.preview') }}</h2>
+      <div role="group" :aria-label="t('backoffice.branding.device')" class="seg-group preview-devices">
+        <button type="button" class="seg" :class="{ 'is-active': device === 'desktop' }" :aria-pressed="device === 'desktop'" @click="device = 'desktop'">{{ t('backoffice.branding.desktop') }}</button>
+        <button type="button" class="seg" :class="{ 'is-active': device === 'mobile' }" :aria-pressed="device === 'mobile'" @click="device = 'mobile'">{{ t('backoffice.branding.mobile') }}</button>
+      </div>
+    </div>
+    <p class="note">{{ asset.loadedFor.value ? t('backoffice.content.previewLive', { id: asset.loadedFor.value }) : t('backoffice.content.previewHint') }}</p>
+    <HeaderPreview :config="draft" :shell="asset.shell.value" :submodels="asset.submodels.value" :item-id="asset.loadedFor.value ?? ''" :device="device" />
+  </section>
 
   <section class="bo-card">
     <div class="card-head">
@@ -171,6 +185,11 @@ function addCustom(k: TileKind) {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+}
+.preview-devices .seg {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
 }
 .note {
   margin: 0;

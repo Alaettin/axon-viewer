@@ -1,12 +1,13 @@
 import { computed, ref, shallowRef } from 'vue';
 import { createAasApi } from '../api/aasApi';
-import type { Submodel } from '../domain/aasTypes';
+import type { AssetAdministrationShell, Submodel } from '../domain/aasTypes';
 import { useAdminStore } from '../di/inject';
 
 /** Lädt das Test-Asset von der Seite AAS-Server, damit das Backoffice echte Werte zur Auswahl zeigt. */
 export function useTestAsset() {
   const admin = useAdminStore();
   const server = computed(() => admin.draft.value!.server);
+  const shell = shallowRef<AssetAdministrationShell | null>(null);
   const submodels = shallowRef<Submodel[]>([]);
   const loading = ref(false);
   const error = ref<string | null>(null);
@@ -22,9 +23,10 @@ export function useTestAsset() {
     error.value = null;
     try {
       const api = createAasApi(s);
-      const shell = (await api.shell(s.testItemId)).data;
-      const ids = (shell.submodels ?? []).map((r) => r.keys?.find((k) => k.type === 'Submodel')?.value ?? r.keys?.[0]?.value).filter((id): id is string => !!id);
-      const settled = await Promise.allSettled(ids.map((id) => api.submodel(id)));
+      const loadedShell = (await api.shell(s.testItemId)).data;
+      const ids = (loadedShell.submodels ?? []).map((r) => r.keys?.find((k) => k.type === 'Submodel')?.value ?? r.keys?.[0]?.value).filter((id): id is string => !!id);
+      const settled = await Promise.allSettled(ids.map((id) => api.submodel(id, undefined, 'Backoffice-Testasset')));
+      shell.value = loadedShell;
       submodels.value = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value.data] : []));
       loadedFor.value = s.testItemId;
     } catch (e) {
@@ -34,5 +36,5 @@ export function useTestAsset() {
     }
   }
 
-  return { submodels, loading, error, loadedFor, load, testItemId: computed(() => server.value.testItemId) };
+  return { shell, submodels, loading, error, loadedFor, load, testItemId: computed(() => server.value.testItemId) };
 }

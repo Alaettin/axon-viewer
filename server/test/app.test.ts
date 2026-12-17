@@ -246,5 +246,6 @@ describe('Banner und ältere Daten', () => {
     const cfg = res.json<{ config: ViewerConfig }>().config;
     expect(cfg.branding.headingFont).toBe('Raleway');
     expect(cfg.footer.poweredBy).toBe(true);
+    expect(cfg.views).toEqual({ business: true, expert: true, default: 'business', loading: 'eager' });
   });
 });

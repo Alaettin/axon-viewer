@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import TileHead from './TileHead.vue';
+import TileShell from './TileShell.vue';
 import AllData from './AllData.vue';
 import icon from '../../assets/ds/icons/service.svg';
 import type { Field, StandardModel } from '../../domain/standardModel';
 
-/** Digitales Typenschild: Logo, Kernangaben, Anschrift und Kennzeichnungen als Plaketten. */
+/** Digitales Typenschild: Logo, Kernangaben, Anschrift und Kennzeichnungen als Plaketten. Hülle und Zustand über TileShell. */
+defineOptions({ inheritAttrs: false });
 defineProps<{ nameplate: NonNullable<StandardModel['nameplate']> }>();
 const { t, te } = useI18n();
 const label = (f: Field) => f.label ?? (te(`standard.field.${f.key}`) ? t(`standard.field.${f.key}`) : f.key);
@@ -15,53 +16,46 @@ const failedMarks = ref(new Set<number>());
 </script>
 
 <template>
-  <article class="tile np">
-    <TileHead :icon="icon" tone="blue" :title="t('standard.nameplate.title')" :sub="t('standard.nameplate.sub')">
-      <template v-if="nameplate.logo && !logoFailed" #end>
-        <img class="np__logo" :src="nameplate.logo" :alt="t('standard.nameplate.logo')" @error="logoFailed = true" />
-      </template>
-    </TileHead>
+  <TileShell v-bind="$attrs" class="np" :icon="icon" tone="blue" special :title="t('standard.nameplate.title')" :sub="t('standard.nameplate.sub')">
+    <template v-if="nameplate.logo && !logoFailed" #end>
+      <img class="np__logo" :src="nameplate.logo" :alt="t('standard.nameplate.logo')" @error="logoFailed = true" />
+    </template>
+    <template #default="{ visible }">
+      <dl v-if="nameplate.fields.length" class="np__grid stagger" :class="{ 'is-live': visible }">
+        <div v-for="f in nameplate.fields" :key="f.key">
+          <dt>{{ label(f) }}</dt>
+          <dd :class="{ mono: ['serial', 'articleNumber', 'orderCode', 'productType', 'batch'].includes(f.key) }">{{ f.value }}</dd>
+        </div>
+      </dl>
 
-    <dl v-if="nameplate.fields.length" class="np__grid">
-      <div v-for="f in nameplate.fields" :key="f.key">
-        <dt>{{ label(f) }}</dt>
-        <dd :class="{ mono: ['serial', 'articleNumber', 'orderCode', 'productType', 'batch'].includes(f.key) }">{{ f.value }}</dd>
+      <div v-if="nameplate.address || nameplate.markings.length" class="np__foot">
+        <div v-if="nameplate.address" class="np__address">
+          <span class="eyebrow">{{ t('standard.nameplate.address') }}</span>
+          <span>{{ nameplate.address }}</span>
+        </div>
+        <div v-if="nameplate.markings.length" class="np__marks">
+          <span class="eyebrow">{{ t('standard.nameplate.markings') }}</span>
+          <ul class="np__mark-list">
+            <li
+              v-for="(m, i) in nameplate.markings"
+              :key="i"
+              class="np__mark"
+              :title="[m.certificate && t('standard.nameplate.certificate', { id: m.certificate }), m.validUntil && t('standard.nameplate.validUntil', { date: m.validUntil })].filter(Boolean).join(' · ') || undefined"
+            >
+              <img v-if="m.image && !failedMarks.has(i)" :src="m.image" :alt="m.name" @error="failedMarks.add(i)" />
+              <span v-else class="np__mark-name">{{ m.name }}</span>
+              <span v-if="m.image && !failedMarks.has(i) && m.name" class="np__mark-cap">{{ m.name }}</span>
+            </li>
+          </ul>
+        </div>
       </div>
-    </dl>
 
-    <div v-if="nameplate.address || nameplate.markings.length" class="np__foot">
-      <div v-if="nameplate.address" class="np__address">
-        <span class="eyebrow">{{ t('standard.nameplate.address') }}</span>
-        <span>{{ nameplate.address }}</span>
-      </div>
-      <div v-if="nameplate.markings.length" class="np__marks">
-        <span class="eyebrow">{{ t('standard.nameplate.markings') }}</span>
-        <ul class="np__mark-list">
-          <li
-            v-for="(m, i) in nameplate.markings"
-            :key="i"
-            class="np__mark"
-            :title="[m.certificate && t('standard.nameplate.certificate', { id: m.certificate }), m.validUntil && t('standard.nameplate.validUntil', { date: m.validUntil })].filter(Boolean).join(' · ') || undefined"
-          >
-            <img v-if="m.image && !failedMarks.has(i)" :src="m.image" :alt="m.name" @error="failedMarks.add(i)" />
-            <span v-else class="np__mark-name">{{ m.name }}</span>
-            <span v-if="m.image && !failedMarks.has(i) && m.name" class="np__mark-cap">{{ m.name }}</span>
-          </li>
-        </ul>
-      </div>
-    </div>
-
-    <AllData :nodes="nameplate.tree" />
-  </article>
+      <AllData :nodes="nameplate.tree" />
+    </template>
+  </TileShell>
 </template>
 
 <style scoped>
-.np {
-  padding: 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-}
 .np__logo {
   flex: 0 0 auto;
   max-width: 140px;
@@ -73,6 +67,14 @@ const failedMarks = ref(new Set<number>());
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 24px;
+}
+.np__grid > div {
+  padding-left: 14px;
+  border-left: 2px solid var(--av-primary-tint);
+  transition: border-color 200ms var(--av-ease);
+}
+.np__grid > div:hover {
+  border-left-color: var(--av-primary);
 }
 dt {
   font-size: 13px;
@@ -148,10 +150,6 @@ dd.mono {
   }
 }
 @media (max-width: 759px) {
-  .np {
-    padding: 22px 20px;
-    gap: 18px;
-  }
   .np__grid {
     gap: 16px 12px;
   }

@@ -6,7 +6,7 @@ export function defaultConfig(): ViewerConfig {
   return {
     server: { baseUrl: '', idDomain: '', testItemId: '' },
     branding: { preset: axon.id, ...axon.values, logo: null, logoDark: null, favicon: null, banner: null, showBanner: true },
-    views: { standard: true, expert: true },
+    views: { business: true, expert: true, default: 'business', loading: 'eager' },
     header: defaultHeader(),
     tiles: defaultTiles(),
     footer: defaultFooter(),

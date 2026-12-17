@@ -85,12 +85,20 @@ export const serverSchema = z.object({
   testItemId: z.string(),
 });
 
+export const VIEW_KINDS = ['business', 'expert'] as const;
+export const LOADING_MODES = ['eager', 'onDemand'] as const;
+
 export const viewsSchema = z
   .object({
-    standard: z.boolean(),
+    business: z.boolean(),
     expert: z.boolean(),
+    /** Ansicht unter /<ItemID>; die andere bleibt über ihren eigenen Pfad erreichbar */
+    default: z.enum(VIEW_KINDS),
+    /** Business: alle Teilmodelle sofort laden oder erst beim Aufklappen (Kopfquellen immer sofort) */
+    loading: z.enum(LOADING_MODES),
   })
-  .refine((v) => v.standard || v.expert, { message: 'Mindestens eine Ansicht muss eingeschaltet sein' });
+  .refine((v) => v.business || v.expert, { message: 'Mindestens eine Ansicht muss eingeschaltet sein' })
+  .refine((v) => v[v.default], { message: 'Die Standardansicht muss eingeschaltet sein' });
 
 /** Fundstelle in der AAS: Teilmodell über semanticId, darin Property über semanticId oder idShort-Pfad. */
 const aasRef = { submodel: z.string().max(500), property: z.string().max(500) };
@@ -226,6 +234,13 @@ function migrateConfig(raw: unknown): unknown {
   const poweredBy = typeof views?.poweredBy === 'boolean' ? views.poweredBy : true;
   if (views) {
     delete views.poweredBy;
+    // bis 17.12.2026 hieß die Business-Ansicht „standard“
+    if (typeof views.standard === 'boolean') {
+      views.business ??= views.standard;
+      delete views.standard;
+    }
+    views.default ??= views.business === false ? 'expert' : 'business';
+    views.loading ??= 'eager';
     c.views = views;
   }
   if (c.server && typeof c.server === 'object') {
@@ -267,6 +282,8 @@ export const presetInputSchema = customPresetSchema.omit({ id: true });
 export type Branding = z.infer<typeof brandingObject>;
 export type ServerSettings = z.infer<typeof serverSchema>;
 export type ViewSettings = z.infer<typeof viewsSchema>;
+export type ViewKind = (typeof VIEW_KINDS)[number];
+export type LoadingMode = (typeof LOADING_MODES)[number];
 export type I18nText = z.infer<typeof i18nTextSchema>;
 export type Slot = z.infer<typeof slotSchema>;
 export type KpiDef = z.infer<typeof kpiSchema>;

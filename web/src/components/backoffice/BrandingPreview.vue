@@ -23,7 +23,7 @@ const desktop = computed(() => props.device === 'desktop');
       <div class="pv__bar">
         <img v-if="branding.logo" :src="uploadUrl(branding.logo)" alt="Logo" class="pv__logo-img" />
         <span v-else class="pv__logo">AXON</span>
-        <span v-if="expert" class="pv__switch"><span class="is-on">{{ t('common.standard') }}</span><span>{{ t('common.expert') }}</span></span>
+        <span v-if="expert" class="pv__switch"><span class="is-on">{{ t('common.business') }}</span><span>{{ t('common.expert') }}</span></span>
       </div>
       <div class="pv__hero">
         <span class="pv__eyebrow">{{ t('backoffice.branding.previewEyebrow') }}</span>

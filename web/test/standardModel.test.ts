@@ -43,8 +43,6 @@ describe('Standard-Ansicht aus echten Daten (rc, VNDP77EV202504291)', () => {
   it('erfindet keine Kacheln für fehlende Teilmodelle', () => {
     expect(m.technical).toBeUndefined();
     expect(m.carbon).toBeUndefined();
-    expect(m.contact).toBeUndefined();
-    expect(m.structure).toBeUndefined();
   });
 
   it('zeigt unbekannte Teilmodelle als schlichte Kachel', () => {
@@ -73,12 +71,8 @@ describe('Standard-Ansicht aus echten Daten (pf, 181363)', () => {
     expect(m.documents!.items[0]!.languages).toBe('DE · EN');
   });
 
-  it('baut den Lebenszyklus aus Herstelldatum und Abkündigung, Zukunft offen', () => {
-    const ev = m.lifecycle!.events;
-    expect(ev[0]).toMatchObject({ kind: 'produced', date: '2026-02-20', done: true });
-    expect(ev.some((e) => e.kind === 'record' && e.text?.includes('Produktabkündigung'))).toBe(true);
-    const eop = ev.find((e) => e.text === 'EOP');
-    expect(eop?.done).toBe(false);
+  it('zeigt die PCN als schlichte Baumkachel, nicht als Lebenszyklus', () => {
+    expect(m.others.map((o) => o.idShort)).toContain('ProductChangeNotifications');
   });
 
   it('zeigt das Baujahr aus dem Herstelldatum', () => {
@@ -98,8 +92,18 @@ describe('Standard-Ansicht aus nachgebauten IDTA-Teilmodellen', () => {
     expect(m.kpis.find((k) => k.key === 'co2')?.value).toBe('5,19');
   });
 
-  it('liest Kontakt und Aufbau', () => {
-    expect(m.contact).toMatchObject({ phone: '+49 621 000000', email: 'service@example.com' });
-    expect(m.structure).toMatchObject({ root: 'VS200', children: ['Gehäuse', 'Elektronik', 'Kabel M12'] });
+  it('zeigt Kontakt und Aufbau als schlichte Baumkacheln: nur vier Spezialkacheln', () => {
+    expect(Object.keys(m).filter((k) => !['hero', 'kpis', 'others'].includes(k)).sort()).toEqual(['carbon']);
+    const ids = m.others.map((o) => o.idShort);
+    expect(ids.some((i) => /Contact/i.test(i))).toBe(true);
+    expect(ids.some((i) => /Hierarch/i.test(i))).toBe(true);
+  });
+
+  it('je Art genau eine Spezialkachel, ein zweiter CO₂-Fußabdruck wird Baum', () => {
+    const cf = submodels.find((s) => s.id === m.carbon!.submodelId)!;
+    const copy = { ...cf, id: `${cf.id}-2`, idShort: 'CarbonFootprint2' };
+    const m2 = buildStandardModel(shell, [...submodels, copy], { baseUrl: RC, locale: 'de', itemId: 'X1' });
+    expect(m2.carbon!.submodelId).toBe(cf.id);
+    expect(m2.others.map((o) => o.submodelId)).toContain(copy.id);
   });
 });
