@@ -125,8 +125,8 @@ export default {
   },
   dev: {
     title: 'Entwicklermodus',
-    pin: 'Anheften',
-    unpin: 'Lösen',
+    open: 'Entwicklermodus öffnen',
+    tabLabel: 'Entwickler',
     close: 'Schließen',
     sum: { calls: 'Aufrufe', wall: 'Dauer gesamt', data: 'Daten', slowest: 'Langsamster', errors: 'Fehler' },
     tab: { calls: 'Aufrufe', submodels: 'Teilmodelle', settings: 'Einstellungen' },

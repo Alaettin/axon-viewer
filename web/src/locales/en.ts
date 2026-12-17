@@ -126,8 +126,8 @@ const en: typeof de = {
   },
   dev: {
     title: 'Developer mode',
-    pin: 'Pin',
-    unpin: 'Unpin',
+    open: 'Open developer mode',
+    tabLabel: 'Developer',
     close: 'Close',
     sum: { calls: 'Calls', wall: 'Total time', data: 'Data', slowest: 'Slowest', errors: 'Errors' },
     tab: { calls: 'Calls', submodels: 'Submodels', settings: 'Settings' },

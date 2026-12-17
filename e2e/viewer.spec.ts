@@ -316,11 +316,11 @@ test('Standardansicht Experte: /<ItemID> zeigt die Experten-Ansicht, Business bl
   await publish(page);
 });
 
-/** Rahmen des Entwicklermodus öffnen: Mauszeiger an den rechten Rand */
+/** Rahmen des Entwicklermodus über die Lasche am rechten Rand öffnen */
 async function openDevPanel(page: Page) {
-  const vp = page.viewportSize()!;
-  await page.mouse.move(vp.width - 4, vp.height / 2);
-  await expect(page.locator('[data-test=dev-panel]')).toBeVisible();
+  const dock = page.locator('[data-test=dev-dock]');
+  if ((await dock.getAttribute('data-open')) !== 'true') await page.locator('[data-test=dev-toggle]').click();
+  await expect(dock).toHaveAttribute('data-open', 'true');
 }
 
 test('Laden beim Aufklappen: erst nur Kopfquellen, der Rest beim Öffnen; Entwicklermodus zeigt die Aufrufe', async ({ page }) => {
@@ -335,7 +335,15 @@ test('Laden beim Aufklappen: erst nur Kopfquellen, der Rest beim Öffnen; Entwic
   await publish(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.np')).toHaveAttribute('data-state', 'ready');
+  // geschlossen: nur die Lasche am rechten Rand, der Rahmen liegt außerhalb des Bildes
+  const tab = page.locator('[data-test=dev-toggle]');
+  await expect(tab).toBeVisible();
+  const vp = page.viewportSize()!;
+  expect((await tab.boundingBox())!.x + 44).toBeGreaterThan(vp.width - 16);
+  expect((await page.locator('[data-test=dev-panel]').boundingBox())!.x).toBeGreaterThanOrEqual(vp.width);
   await openDevPanel(page);
+  // gleitet herein, bis er ganz im Bild steht
+  await expect.poll(async () => (await page.locator('[data-test=dev-panel]').boundingBox())!.x + 560).toBeLessThanOrEqual(vp.width);
   const calls = page.locator('[data-test=dev-call]');
   // Kopf mit automatischen Werten; die Kennzahl Dokumente hat ein früherer Test durch einen AAS-Wert ersetzt.
   // Also lädt sofort nur das Typenschild, die Dokumentation erst beim Aufklappen.
@@ -350,7 +358,7 @@ test('Laden beim Aufklappen: erst nur Kopfquellen, der Rest beim Öffnen; Entwic
   await page.locator('[data-test=dev-tab-submodels]').click();
   await expect(page.locator('[data-test=dev-submodel]', { hasText: 'US11381_Units' })).toContainText('nicht geladen');
   await page.keyboard.press('Escape');
-  await expect(page.locator('[data-test=dev-panel]')).toHaveCount(0);
+  await expect(page.locator('[data-test=dev-dock]')).toHaveAttribute('data-open', 'false');
   const units = page.locator('[data-test=submodel-tile][data-submodel=US11381_Units]');
   const toggle = units.locator('[data-test=tile-toggle]');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -371,7 +379,7 @@ test('Laden beim Aufklappen: erst nur Kopfquellen, der Rest beim Öffnen; Entwic
   await publish(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__title')).toBeVisible();
-  await expect(page.locator('[data-test=dev-edge]')).toHaveCount(0);
+  await expect(page.locator('[data-test=dev-toggle]')).toHaveCount(0);
 });
 
 test('Kopf: Vorschau mit Beispiel und Test-Asset folgt dem Entwurf, Variante wirkt im Viewer', async ({ page }) => {

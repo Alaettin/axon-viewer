@@ -2,47 +2,32 @@
 /**
  * Entwicklermodus: Rahmen am rechten Rand mit allen Aufrufen an den AAS-Server (Wasserfall, Anlass,
  * Kennung, Antwortvorschau), den Teilmodellen der Seite samt Kopfbezug und den wirksamen Einstellungen.
- * Erscheint, wenn der Mauszeiger an den rechten Rand fährt; Anheften hält ihn offen, Esc schließt.
+ * Lasche am rechten Rand öffnet und schließt ihn, der Rahmen gleitet herein; Esc oder das Kreuz schließt.
+ * Offen bleibt er, bis er geschlossen wird, auch über Seitenwechsel in derselben Sitzung.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { mdiClose, mdiPin, mdiPinOff } from '@mdi/js';
+import { mdiClose, mdiCodeBraces } from '@mdi/js';
 import { callLog, clearCallLog, type LoggedCall } from '../../stores/callLog';
 import { devState } from '../../stores/devState';
 import { PREVIEW_MAX } from '../../api/httpClient';
 
 const { t, locale } = useI18n();
-const PIN_KEY = 'av-dev-pinned';
-const pinned = ref(sessionStorage.getItem(PIN_KEY) === '1');
-const open = ref(pinned.value);
-watch(pinned, (p) => (p ? sessionStorage.setItem(PIN_KEY, '1') : sessionStorage.removeItem(PIN_KEY)));
+const OPEN_KEY = 'av-dev-open';
+const open = ref(sessionStorage.getItem(OPEN_KEY) === '1');
+watch(open, (o) => (o ? sessionStorage.setItem(OPEN_KEY, '1') : sessionStorage.removeItem(OPEN_KEY)));
 
 type Tab = 'calls' | 'submodels' | 'settings';
 const tab = ref<Tab>('calls');
 const TABS: Tab[] = ['calls', 'submodels', 'settings'];
 
-let closeTimer: ReturnType<typeof setTimeout> | undefined;
-function show() {
-  clearTimeout(closeTimer);
-  open.value = true;
-}
-function leave() {
-  if (pinned.value) return;
-  clearTimeout(closeTimer);
-  closeTimer = setTimeout(() => (open.value = false), 350);
-}
-function close() {
-  pinned.value = false;
-  open.value = false;
-}
+const togglePanel = () => (open.value = !open.value);
+const close = () => (open.value = false);
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape' && open.value) close();
 }
 onMounted(() => window.addEventListener('keydown', onKey));
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKey);
-  clearTimeout(closeTimer);
-});
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 /* Aufrufe chronologisch; Beginn = Ende − Dauer */
 const calls = computed(() => [...callLog.value].reverse());
@@ -155,23 +140,25 @@ const settings = computed(() => {
 </script>
 
 <template>
-  <div class="dev-edge" aria-hidden="true" data-test="dev-edge" @mouseenter="show" @click="show" />
-  <transition name="dev">
-    <aside v-if="open" class="dev" :aria-label="t('dev.title')" data-test="dev-panel" @mouseenter="show" @mouseleave="leave">
+  <div class="dev-dock" :class="{ 'is-open': open }" :data-open="open" data-test="dev-dock">
+    <button
+      type="button"
+      class="dev-tab"
+      :aria-expanded="open"
+      aria-controls="dev-panel"
+      :aria-label="open ? t('dev.close') : t('dev.open')"
+      :title="open ? t('dev.close') : t('dev.open')"
+      data-test="dev-toggle"
+      @click="togglePanel"
+    >
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path :d="mdiCodeBraces" fill="currentColor" /></svg>
+      <span class="dev-tab__label">{{ t('dev.tabLabel') }}</span>
+      <span class="dev-tab__count" :class="{ 'is-bad': summary.errors }">{{ summary.n }}</span>
+    </button>
+    <aside id="dev-panel" class="dev" :aria-label="t('dev.title')" :inert="!open" data-test="dev-panel">
       <header class="dev__head">
         <span class="dev__dot" />
         <strong class="dev__title">{{ t('dev.title') }}</strong>
-        <button
-          type="button"
-          class="dev__icon"
-          :class="{ 'is-on': pinned }"
-          :aria-label="pinned ? t('dev.unpin') : t('dev.pin')"
-          :aria-pressed="pinned"
-          data-test="dev-pin"
-          @click="pinned = !pinned"
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18"><path :d="pinned ? mdiPinOff : mdiPin" fill="currentColor" /></svg>
-        </button>
         <button type="button" class="dev__icon" :aria-label="t('dev.close')" data-test="dev-close" @click="close">
           <svg viewBox="0 0 24 24" width="18" height="18"><path :d="mdiClose" fill="currentColor" /></svg>
         </button>
@@ -285,67 +272,91 @@ const settings = computed(() => {
         <span>{{ t('dev.settings.server') }}: {{ host }}</span>
       </footer>
     </aside>
-  </transition>
+  </div>
 </template>
 
 <style scoped>
-.dev-edge {
+.dev-dock {
+  --dev-w: min(560px, calc(100vw - 72px));
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 12px;
-  z-index: 2999;
-  cursor: w-resize;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 3000;
+  width: var(--dev-w);
+  transform: translateX(calc(100% + 12px));
+  transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.dev-edge::after {
-  content: '';
+.dev-dock.is-open {
+  transform: none;
+}
+/* geschlossen kein Schatten, sonst schimmert er am Rand ins Bild */
+.dev-dock:not(.is-open) .dev {
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dev-dock {
+    transition: none;
+  }
+}
+.dev-tab {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--av-accent, #00a587);
-  opacity: 0.55;
-  transition: opacity 0.2s;
+  top: 50%;
+  left: -44px;
+  transform: translateY(-50%);
+  width: 44px;
+  padding: 14px 0 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 10px 0 0 10px;
+  background: #1b1d26;
+  color: #e3e4e7;
+  box-shadow: -8px 8px 24px rgba(27, 29, 38, 0.25);
+  cursor: pointer;
+  font: 600 12px/1 Raleway, system-ui, sans-serif;
 }
-.dev-edge:hover::after {
-  opacity: 1;
+.dev-tab:hover,
+.dev-tab:focus-visible {
+  color: #fff;
+  background: #262935;
+}
+.dev-tab:focus-visible {
+  outline: 2px solid #00a587;
+  outline-offset: 2px;
+}
+.dev-tab__label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  letter-spacing: 0.08em;
+}
+.dev-tab__count {
+  min-width: 24px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(0, 165, 135, 0.22);
+  color: #4cc3ab;
+  font-size: 11px;
+  text-align: center;
+}
+.dev-tab__count.is-bad {
+  background: rgba(255, 138, 128, 0.2);
+  color: #ff8a80;
 }
 .dev {
   --ink: #1b1d26;
   --line: rgba(255, 255, 255, 0.1);
   --mute: #82848f;
   --soft: #aaacb5;
-  position: fixed;
-  top: 12px;
-  right: 12px;
-  bottom: 12px;
-  z-index: 3000;
-  width: min(560px, calc(100vw - 24px));
+  height: 100%;
   display: flex;
   flex-direction: column;
   background: var(--ink);
   color: #e3e4e7;
   font: 13px/1.45 Raleway, system-ui, sans-serif;
   box-shadow: 0 24px 64px rgba(27, 29, 38, 0.45);
-}
-.dev-enter-active,
-.dev-leave-active {
-  transition:
-    transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
-    opacity 0.28s;
-}
-.dev-enter-from,
-.dev-leave-to {
-  transform: translateX(24px);
-  opacity: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .dev-enter-active,
-  .dev-leave-active {
-    transition: none;
-  }
 }
 .dev__head {
   display: flex;
@@ -376,8 +387,7 @@ const settings = computed(() => {
   color: #e3e4e7;
   cursor: pointer;
 }
-.dev__icon:hover,
-.dev__icon.is-on {
+.dev__icon:hover {
   background: rgba(255, 255, 255, 0.1);
 }
 .dev__sum {
@@ -486,6 +496,7 @@ const settings = computed(() => {
 .dev__axis-ticks {
   grid-column: 2 / 4;
   display: flex;
+  white-space: nowrap;
   justify-content: space-between;
   padding-right: 74px;
 }
@@ -679,6 +690,14 @@ const settings = computed(() => {
   .dev__axis,
   .dev__row {
     grid-template-columns: 120px minmax(0, 1fr) 56px;
+  }
+  /* schmal: nur Anfang und Ende der Zeitachse */
+  .dev__axis-ticks span:nth-child(2),
+  .dev__axis-ticks span:nth-child(3) {
+    display: none;
+  }
+  .dev__axis-ticks {
+    padding-right: 66px;
   }
 }
 </style>
