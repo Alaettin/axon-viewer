@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { LAYOUTS, LOADING_MODES, VIEW_KINDS } from '@axon-viewer/shared';
 import BoPageHead from '../../components/backoffice/BoPageHead.vue';
 import AvSwitch from '../../components/ds/AvSwitch.vue';
+import I18nInput from '../../components/backoffice/I18nInput.vue';
 import { useAdminStore } from '../../di/inject';
 
 const { t } = useI18n();
@@ -11,6 +12,7 @@ const admin = useAdminStore();
 const views = computed(() => admin.draft.value!.views);
 const layouts = computed(() => views.value.layouts);
 const developer = computed(() => admin.draft.value!.developer);
+const pocBanner = computed(() => admin.draft.value!.pocBanner);
 
 // Wird die Standardansicht abgeschaltet, übernimmt die erste eingeschaltete
 watch(
@@ -103,6 +105,12 @@ watch(
     <h2 class="bo-card__title">{{ t('backoffice.views.developer') }}</h2>
     <AvSwitch v-model="developer.enabled" :label="t('backoffice.views.developerOn')" :hint="t('backoffice.views.developerHint')" />
     <p v-if="developer.enabled" class="views__warn">{{ t('backoffice.views.developerWarn') }}</p>
+  </section>
+  <section class="bo-card views" data-test="poc-banner-settings">
+    <h2 class="bo-card__title">{{ t('backoffice.views.pocBanner') }}</h2>
+    <AvSwitch v-model="pocBanner.enabled" :label="t('backoffice.views.pocBannerOn')" :hint="t('backoffice.views.pocBannerHint')" />
+    <span class="views__label">{{ t('backoffice.views.pocBannerText') }}</span>
+    <I18nInput id="poc-banner-text" v-model="pocBanner.text" :placeholder="t('poc.text')" />
   </section>
 </template>
 

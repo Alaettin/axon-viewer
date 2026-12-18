@@ -174,6 +174,9 @@ const en: typeof de = {
     noContent: 'No contents available.',
     copy: 'Copy {label}',
   },
+  poc: {
+    text: 'Proof of concept: for internal use only',
+  },
   backoffice: {
     title: 'Back office',
     nav: {
@@ -534,6 +537,10 @@ const en: typeof de = {
       developerOn: 'Enable developer mode',
       developerHint: 'Shows a panel on the right edge of the viewer with every call to the AAS server, the submodels and the settings.',
       developerWarn: 'The panel is available to all visitors. Turn it off and publish again once troubleshooting is done.',
+      pocBanner: 'Notice bar',
+      pocBannerOn: 'Show the bar',
+      pocBannerHint: 'Orange bar at the very top of every page, including the back office.',
+      pocBannerText: 'Text of the bar',
     },
   },
 };

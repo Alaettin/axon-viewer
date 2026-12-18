@@ -90,7 +90,10 @@ const navGroups = [
 
 <style scoped>
 .bo {
-  min-height: 100vh;
+  /* füllt die Höhe unter der Hinweisleiste; v-application__wrap ist eine Spalte mit 100dvh */
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
   background: #efefef;
 }
 .bo__header {
@@ -160,7 +163,7 @@ const navGroups = [
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
-  min-height: calc(100vh - 69px);
+  flex: 1 0 auto;
 }
 .bo__nav {
   flex: 1 1 220px;

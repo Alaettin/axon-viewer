@@ -210,6 +210,50 @@ test('Überschrift über den Teilmodellen im Backoffice unter Kacheln änderbar'
   await expect(page.locator('.main__title')).toHaveText('Produktinformationen');
 });
 
+test('Hinweisleiste „Proof of Concept“ ganz oben auf jeder Seite, im Backoffice schaltbar', async ({ page }) => {
+  const banner = page.locator('[data-test=poc-banner]');
+  const atTop = async () => {
+    await expect(banner).toHaveText('Proof of Concept: nur für den internen Gebrauch');
+    expect((await banner.boundingBox())!.y).toBe(0);
+  };
+  await page.goto('/');
+  await atTop();
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.hero__title')).toBeVisible();
+  await atTop();
+  await login(page);
+  await page.goto('/backoffice/ansichten');
+  await atTop();
+  const card = page.locator('[data-test=poc-banner-settings]');
+  await expect(card.locator('#poc-banner-text-de')).toHaveAttribute('placeholder', 'Proof of Concept: nur für den internen Gebrauch');
+  // eigener Text
+  let saved = savedWith(page, '"pocBanner":{"enabled":true,"text":{"en":"","de":"Nur für die Messe"}}');
+  await card.locator('#poc-banner-text-de').fill('Nur für die Messe');
+  await saved;
+  await publish(page);
+  await page.goto(`/${ITEM}`);
+  await expect(banner).toHaveText('Nur für die Messe');
+  // ausschalten
+  await page.goto('/backoffice/ansichten');
+  saved = savedWith(page, '"pocBanner":{"enabled":false');
+  await card.getByRole('switch').click();
+  await saved;
+  await publish(page);
+  await expect(banner).toHaveCount(0);
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.hero__title')).toBeVisible();
+  await expect(banner).toHaveCount(0);
+  // zurück auf die Vorgabe
+  await page.goto('/backoffice/ansichten');
+  saved = savedWith(page, '"pocBanner":{"enabled":true,"text":{"en":"","de":""}}');
+  await card.getByRole('switch').click();
+  await card.locator('#poc-banner-text-de').fill('');
+  await saved;
+  await publish(page);
+  await page.goto('/');
+  await atTop();
+});
+
 test('mobil immer Liste ohne Umschalter, auch bei Vorgabe Kacheln', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/ansichten');

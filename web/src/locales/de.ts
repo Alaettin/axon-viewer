@@ -173,6 +173,9 @@ export default {
     noContent: 'Keine Inhalte hinterlegt.',
     copy: '{label} kopieren',
   },
+  poc: {
+    text: 'Proof of Concept: nur für den internen Gebrauch',
+  },
   backoffice: {
     title: 'Backoffice',
     nav: {
@@ -533,6 +536,10 @@ export default {
       developerOn: 'Entwicklermodus einschalten',
       developerHint: 'Zeigt im Viewer am rechten Rand einen Bereich mit allen Aufrufen an den AAS-Server, den Teilmodellen und den Einstellungen.',
       developerWarn: 'Der Bereich ist für alle Besucher erreichbar. Nach der Fehlersuche wieder ausschalten und veröffentlichen.',
+      pocBanner: 'Hinweisleiste',
+      pocBannerOn: 'Leiste anzeigen',
+      pocBannerHint: 'Orange Leiste ganz oben auf jeder Seite, auch im Backoffice.',
+      pocBannerText: 'Text der Leiste',
     },
   },
 };

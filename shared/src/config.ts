@@ -200,6 +200,13 @@ export function defaultSectionHead(): z.infer<typeof sectionHeadSchema> {
   return { eyebrow: { en: '', de: '' }, title: { en: '', de: '' } };
 }
 
+/** Hinweisleiste ganz oben auf jeder Seite; leerer Text heißt Standardtext („Proof of Concept: nur für den internen Gebrauch“). */
+export const pocBannerSchema = z.object({ enabled: z.boolean(), text: i18nTextSchema });
+
+export function defaultPocBanner(): z.infer<typeof pocBannerSchema> {
+  return { enabled: true, text: { en: '', de: '' } };
+}
+
 /** Welche semanticIds eine Spezialkachel auslösen. */
 export const tilesSchema = z.object({
   nameplate: z.array(z.string().min(1).max(500)).max(20),
@@ -389,6 +396,7 @@ function migrateConfig(raw: unknown): unknown {
   c.icons ??= defaultIcons();
   c.sectionHead ??= defaultSectionHead();
   c.dpp ??= defaultDpp();
+  c.pocBanner ??= defaultPocBanner();
   return c;
 }
 
@@ -406,6 +414,7 @@ export const viewerConfigSchema = z.preprocess(
     icons: iconsSchema,
     sectionHead: sectionHeadSchema,
     dpp: dppSchema,
+    pocBanner: pocBannerSchema,
   }),
 );
 
@@ -440,6 +449,7 @@ export type CustomPreset = z.infer<typeof customPresetSchema>;
 export type HeaderVariant = (typeof HEADER_VARIANTS)[number];
 export type TileVariants = z.infer<typeof tileVariantsSchema>;
 export type SectionHead = z.infer<typeof sectionHeadSchema>;
+export type PocBanner = z.infer<typeof pocBannerSchema>;
 export type IconSettings = z.infer<typeof iconsSchema>;
 export type DppSettings = z.infer<typeof dppSchema>;
 export type DppSource = (typeof DPP_SOURCES)[number];

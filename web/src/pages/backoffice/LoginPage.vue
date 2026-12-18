@@ -60,7 +60,8 @@ async function submit() {
 
 <style scoped>
 .login {
-  min-height: 100vh;
+  /* füllt die Höhe unter der Hinweisleiste; v-application__wrap ist eine Spalte mit 100dvh */
+  flex: 1 0 auto;
   background: #efefef;
   display: flex;
   align-items: center;

@@ -1,19 +1,27 @@
 <script setup lang="ts">
 /** Kopf jeder Backoffice-Seite mit Status Entwurf/Veröffentlicht und dem Knopf zum Veröffentlichen. */
 import { useI18n } from 'vue-i18n';
+import { useQueryClient } from '@tanstack/vue-query';
 import AvBadge from '../ds/AvBadge.vue';
 import AvButton from '../ds/AvButton.vue';
 import { useAdminStore } from '../../di/inject';
 import { notify } from '../../composables/useNotify';
+import { PUBLIC_CONFIG_KEY } from '../../composables/usePublicConfig';
 
 defineProps<{ eyebrow: string; title: string; sub?: string }>();
 const { t, d } = useI18n();
 const admin = useAdminStore();
 
+const qc = useQueryClient();
+
 async function publish() {
   const issues = await admin.publish();
   if (issues) notify(`${t('backoffice.publishFailed')}: ${issues.join(' · ')}`, 'error');
-  else notify(t('backoffice.publishOk'));
+  else {
+    notify(t('backoffice.publishOk'));
+    // Hinweisleiste und Viewer im selben Tab zeigen sofort den neuen Stand
+    void qc.invalidateQueries({ queryKey: PUBLIC_CONFIG_KEY });
+  }
 }
 </script>
 

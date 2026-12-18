@@ -1,4 +1,4 @@
-import { defaultDpp, defaultFooter, defaultHeader, defaultIcons, defaultSectionHead, defaultTiles, defaultTileVariants, type ViewerConfig } from './config';
+import { defaultDpp, defaultFooter, defaultHeader, defaultIcons, defaultPocBanner, defaultSectionHead, defaultTiles, defaultTileVariants, type ViewerConfig } from './config';
 import { PRESETS } from './presets';
 
 export function defaultConfig(): ViewerConfig {
@@ -15,5 +15,6 @@ export function defaultConfig(): ViewerConfig {
     icons: defaultIcons(),
     sectionHead: defaultSectionHead(),
     dpp: defaultDpp(),
+    pocBanner: defaultPocBanner(),
   };
 }

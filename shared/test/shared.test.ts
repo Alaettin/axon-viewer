@@ -205,6 +205,15 @@ describe('Migration älterer Konfigurationen', () => {
     expect(viewerConfigSchema.safeParse({ ...cfg, sectionHead: { ...cfg.sectionHead, title: { en: '', de: 'x'.repeat(301) } } }).success).toBe(false);
   });
 
+  it('ergänzt die Hinweisleiste eingeschaltet mit Standardtext', () => {
+    const old = { ...defaultConfig() } as Record<string, unknown>;
+    delete old.pocBanner;
+    expect(viewerConfigSchema.parse(old).pocBanner).toEqual({ enabled: true, text: { en: '', de: '' } });
+    const cfg = defaultConfig();
+    expect(viewerConfigSchema.parse({ ...cfg, pocBanner: { enabled: false, text: { en: '', de: 'Nur intern' } } }).pocBanner.enabled).toBe(false);
+    expect(viewerConfigSchema.safeParse({ ...cfg, pocBanner: { enabled: 'ja', text: cfg.pocBanner.text } }).success).toBe(false);
+  });
+
   it('weist unbekannte Symbole und abgeschaltete Standarddarstellung ab', () => {
     const cfg = defaultConfig();
     expect(viewerConfigSchema.safeParse({ ...cfg, icons: { ...cfg.icons, default: 'rakete' } }).success).toBe(false);

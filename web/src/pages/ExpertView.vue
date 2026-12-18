@@ -134,7 +134,8 @@ const submodelsLoading = computed(() => progress.value.done < progress.value.tot
 
 <style scoped>
 .page {
-  min-height: 100vh;
+  /* füllt die Höhe unter der Hinweisleiste; v-application__wrap ist eine Spalte mit 100dvh */
+  flex: 1 0 auto;
   background: var(--av-bg);
 }
 .main {
