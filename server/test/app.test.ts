@@ -1,11 +1,12 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { PRESETS, defaultConfig, type ConfigDocument, type ViewerConfig } from '@axon-viewer/shared';
+import { PRESETS, base64Url, defaultConfig, type AssetAdministrationShell, type ConfigDocument, type Submodel, type ViewerConfig } from '@axon-viewer/shared';
 import { parseGoogleFontsMetadata } from '../src/fonts';
 import { buildApp } from '../src/app';
+import type { FetchImpl } from '../src/axonClient';
 import type { Env } from '../src/env';
 
 let dir: string;
@@ -251,7 +252,84 @@ describe('Banner und ältere Daten', () => {
 });
 
 describe('DPP-API (EN 18222) und Swagger', () => {
-  const passId = 'https://viewer.example.org/dpp?itemId=4711';
+  const fixture = JSON.parse(readFileSync(join(__dirname, '../../web/test/fixtures/pf-181363.json'), 'utf8')) as {
+    shell: AssetAdministrationShell;
+    submodels: Submodel[];
+  };
+  const AXON = 'https://axon.example.org';
+  const DOMAIN = 'https://pefu.de';
+  const PASS_ID = `${DOMAIN}/dpp?itemId=181363`;
+  const PRODUCT_ID = `${DOMAIN}/181363`;
+  const NAMEPLATE = 'https://admin-shell.io/idta/nameplate/3/0/Nameplate';
+  const DPP_SM_ID = `${DOMAIN}/sm/DppMetadata?itemId=181363`;
+
+  const prop = (idShort: string, value: string) => ({ modelType: 'Property', idShort, valueType: 'xs:string', value });
+  const dppSubmodel: Submodel = {
+    id: DPP_SM_ID,
+    idShort: 'DppMetadata',
+    semanticId: { type: 'ExternalReference', keys: [{ type: 'GlobalReference', value: 'https://admin-shell.io/idta/cds/dppMetadata/1' }] },
+    submodelElements: [
+      prop('digitalProductPassportId', 'https://example.org/dpp/4711?itemId=181363'),
+      prop('uniqueProductIdentifier', PRODUCT_ID),
+      prop('granularity', 'Batch'),
+      prop('dppSchemaVersion', 'ENXXX:v1.0'),
+      prop('dppStatus', 'Active'),
+      prop('lastUpdate', '2025-08-22T03:12:00Z'),
+      prop('economicOperatorId', 'gxx:ppp456789'),
+      {
+        modelType: 'SubmodelElementList',
+        idShort: 'contentSpecificationIds',
+        value: [{ modelType: 'Property', valueType: 'xs:string', value: '0173-1#01-AHF578#003' }],
+      },
+    ],
+  };
+
+  /** Attrappe von Axon Core aus dem Fixture; calls zählt die Aufrufe. */
+  let calls: string[];
+  const fakeAxon = (opts: { withDpp?: boolean; status?: number } = {}): FetchImpl => {
+    const shell = structuredClone(fixture.shell);
+    const submodels = [...fixture.submodels];
+    if (opts.withDpp) {
+      shell.submodels = [...(shell.submodels ?? []), { type: 'ModelReference', keys: [{ type: 'Submodel', value: DPP_SM_ID }] }];
+      submodels.push(dppSubmodel);
+    }
+    const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+    return async (url) => {
+      calls.push(url);
+      if (opts.status) return json(opts.status, { Code: 1 });
+      if (url === `${AXON}/shells/${base64Url(shell.id)}`) return json(200, shell);
+      const sm = submodels.find((s) => url === `${AXON}/submodels/${base64Url(s.id)}`);
+      if (sm) return json(200, sm);
+      return json(503, { Code: 100, Arguments: { connector_demo: 'NotFound: Product not found.' } });
+    };
+  };
+
+  /** App mit veröffentlichter Konfiguration gegen die Attrappe. */
+  async function dppApp(fetchImpl: FetchImpl, source: 'backoffice' | 'submodel' = 'backoffice') {
+    const a = await buildApp({ env: env(dir), fetchImpl });
+    const login = await a.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'admin', password: 'password' } });
+    const auth = { authorization: `Bearer ${login.json<{ token: string }>().token}` };
+    const cfg = defaultConfig();
+    cfg.server = { baseUrl: AXON, idDomain: DOMAIN, testItemId: '181363' };
+    cfg.dpp = { ...cfg.dpp, source, lastUpdate: '2026-12-01', economicOperatorId: 'gxx:ppp456789', contentSpecificationIds: [NAMEPLATE, '0173-1#01-AHX837#002'] };
+    expect((await a.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: cfg })).statusCode).toBe(200);
+    expect((await a.inject({ method: 'POST', url: '/api/admin/publish', headers: auth })).statusCode).toBe(200);
+    return a;
+  }
+
+  const get = (a: FastifyInstance, url: string) => a.inject({ method: 'GET', url });
+  const byId = (id: string) => `/v1/dpps/${encodeURIComponent(id)}`;
+  const byProduct = (id: string) => `/v1/dppsByProductId/${encodeURIComponent(id)}`;
+  const code = (res: { json: <T>() => T }) => res.json<{ messages: { code: string }[] }>().messages[0]!.code;
+
+  let local: FastifyInstance | undefined;
+  beforeEach(() => {
+    calls = [];
+    local = undefined;
+  });
+  afterEach(async () => {
+    await local?.close();
+  });
 
   it('dokumentiert unter /swagger/json genau die drei Pflichtaufrufe', async () => {
     const res = await app.inject({ method: 'GET', url: '/swagger/json' });
@@ -273,35 +351,114 @@ describe('DPP-API (EN 18222) und Swagger', () => {
     expect(res.headers['content-type']).toContain('text/html');
   });
 
-  it('antwortet auf ReadDPPById mit percent-kodierter Pass-ID mit 501 und Result-Objekt', async () => {
-    const res = await app.inject({ method: 'GET', url: `/v1/dpps/${encodeURIComponent(passId)}` });
-    expect(res.statusCode).toBe(501);
-    const body = res.json<{ messages: { code: string; text: string; messageType: string }[] }>();
-    expect(body.messages[0]).toMatchObject({ messageType: 'Error', code: 'ServerNotImplemented' });
-    expect(body.messages[0]!.text).toContain('ReadDPPById');
+  it('ReadDPPById liefert den Pass aus dem Backoffice: Kopf und Inhalte unter ihrer Kennung', async () => {
+    local = await dppApp(fakeAxon());
+    const res = await get(local, byId(PASS_ID));
+    expect(res.statusCode).toBe(200);
+    const doc = res.json<Record<string, unknown>>();
+    expect(doc).toMatchObject({
+      digitalProductPassportId: PASS_ID,
+      uniqueProductIdentifier: PRODUCT_ID,
+      granularity: 'Model',
+      dppSchemaVersion: 'ENXXX:v1.0',
+      dppStatus: 'Active',
+      lastUpdated: '2026-12-01T00:00:00Z',
+      economicOperatorId: 'gxx:ppp456789',
+      contentSpecificationIds: [NAMEPLATE, '0173-1#01-AHX837#002'],
+    });
+    expect('facilityId' in doc).toBe(false);
+    const nameplate = doc[NAMEPLATE] as Record<string, unknown>;
+    expect(nameplate.ManufacturerName).toEqual([{ value: 'Pepperl+Fuchs SE', language: 'en' }]);
+    expect(nameplate.CompanyLogo).toMatchObject({
+      url: expect.stringMatching(/^https:\/\/axon\.example\.org\/submodels\/.+\/submodel-elements\/CompanyLogo\/attachment$/),
+    });
+    expect(doc['0173-1#01-AHX837#002']).toBeTypeOf('object');
+    // Nur Inhalte laden: Dokumentation und Änderungsmitteilungen gehören nicht dazu
+    expect(calls.some((u) => u.endsWith(base64Url(`${DOMAIN}/sm/HandoverDocumentation?itemId=181363`)))).toBe(false);
+    expect(calls.some((u) => u.endsWith(base64Url(`${DOMAIN}/sm/ProductChangeNotifications?itemId=181363`)))).toBe(false);
   });
 
-  it('antwortet auf ReadDPPByProductId mit 501', async () => {
-    const res = await app.inject({ method: 'GET', url: `/v1/dppsByProductId/${encodeURIComponent('https://viewer.example.org/4711')}` });
-    expect(res.statusCode).toBe(501);
-    expect(res.json<{ messages: { text: string }[] }>().messages[0]!.text).toContain('ReadDPPByProductId');
+  it('ReadDPPByProductId liefert denselben Pass über die Produktkennung', async () => {
+    local = await dppApp(fakeAxon());
+    const res = await get(local, byProduct(PRODUCT_ID));
+    expect(res.statusCode).toBe(200);
+    expect(res.json<{ digitalProductPassportId: string }>().digitalProductPassportId).toBe(PASS_ID);
   });
 
-  it('antwortet auf ReadDPPIdsByProductIds mit 501, auf leere Menge mit 400 und Result-Objekt', async () => {
-    const ok = await app.inject({ method: 'POST', url: '/v1/dppsByProductIds', payload: ['https://viewer.example.org/4711'] });
-    expect(ok.statusCode).toBe(501);
-    for (const payload of [[], { productId: 'x' }]) {
+  it('gibt 404, wenn die Kennung nicht genau zum Pass gehört', async () => {
+    local = await dppApp(fakeAxon());
+    for (const url of [
+      byProduct('https://fremd.example.org/181363'),
+      byId('https://fremd.example.org/dpp?itemId=181363'),
+      byId(`${DOMAIN}/dpp`),
+      byProduct(`${DOMAIN}/999999`),
+    ]) {
+      const res = await get(local, url);
+      expect(res.statusCode, url).toBe(404);
+      expect(code(res)).toBe('ClientErrorResourceNotFound');
+    }
+  });
+
+  it('ReadDPPIdsByProductIds liefert die Pass-IDs der gefundenen Produkte, unbekannte fehlen', async () => {
+    local = await dppApp(fakeAxon());
+    const res = await local.inject({ method: 'POST', url: '/v1/dppsByProductIds', payload: [PRODUCT_ID, `${DOMAIN}/999999`, PRODUCT_ID] });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual([PASS_ID]);
+    // ohne Inhalte: nur Schalen, keine Teilmodelle
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((u) => u.includes('/shells/'))).toBe(true);
+  });
+
+  it('weist leere, falsche und zu große Mengen mit 400 ab', async () => {
+    for (const payload of [[], { productId: 'x' }, Array.from({ length: 101 }, (_, i) => `${DOMAIN}/${i}`)]) {
       const bad = await app.inject({ method: 'POST', url: '/v1/dppsByProductIds', payload });
       expect(bad.statusCode).toBe(400);
-      expect(bad.json<{ messages: { code: string }[] }>().messages[0]!.code).toBe('ClientErrorBadRequest');
+      expect(code(bad)).toBe('ClientErrorBadRequest');
     }
     const empty = await app.inject({ method: 'POST', url: '/v1/dppsByProductIds', headers: { 'content-type': 'application/json' } });
     expect(empty.statusCode).toBe(400);
   });
 
+  it('liest die Angaben bei Quelle Teilmodell aus DppMetadata', async () => {
+    local = await dppApp(fakeAxon({ withDpp: true }), 'submodel');
+    const res = await get(local, byId('https://example.org/dpp/4711?itemId=181363'));
+    expect(res.statusCode).toBe(200);
+    const doc = res.json<Record<string, unknown>>();
+    expect(doc).toMatchObject({ digitalProductPassportId: 'https://example.org/dpp/4711?itemId=181363', granularity: 'Batch', lastUpdated: '2025-08-22T03:12:00Z' });
+    expect(Object.keys(doc)).toContain('0173-1#01-AHF578#003');
+    expect(Object.keys(doc)).not.toContain(NAMEPLATE);
+  });
+
+  it('gibt bei Quelle Teilmodell ohne DppMetadata 404', async () => {
+    local = await dppApp(fakeAxon(), 'submodel');
+    const res = await get(local, byProduct(PRODUCT_ID));
+    expect(res.statusCode).toBe(404);
+  });
+
+  it('gibt 502, wenn Axon Core ausfällt', async () => {
+    local = await dppApp(fakeAxon({ status: 500 }));
+    const res = await get(local, byId(PASS_ID));
+    expect(res.statusCode).toBe(502);
+    expect(code(res)).toBe('ServerErrorBadGateway');
+    const bulk = await local.inject({ method: 'POST', url: '/v1/dppsByProductIds', payload: [PRODUCT_ID] });
+    expect(bulk.statusCode).toBe(502);
+  });
+
+  it('gibt 501 für representation=full, 400 für unbekannte Darstellung', async () => {
+    local = await dppApp(fakeAxon());
+    expect((await get(local, `${byId(PASS_ID)}?representation=full`)).statusCode).toBe(501);
+    expect((await get(local, `${byId(PASS_ID)}?representation=compressed`)).statusCode).toBe(200);
+    expect((await get(local, `${byId(PASS_ID)}?representation=bunt`)).statusCode).toBe(400);
+  });
+
+  it('gibt 500, solange keine Konfiguration veröffentlicht ist', async () => {
+    const res = await get(app, byId(PASS_ID));
+    expect(res.statusCode).toBe(500);
+    expect(code(res)).toBe('ServerInternalError');
+  });
+
   it('gibt unbekannte /v1-Pfade nicht an die Single-Page-App', async () => {
     const dist = join(dir, 'kein-frontend');
-    const { mkdirSync } = await import('node:fs');
     mkdirSync(dist, { recursive: true });
     writeFileSync(join(dist, 'index.html'), '<!doctype html><title>spa</title>');
     const withSpa = await buildApp({ env: env(dir) });

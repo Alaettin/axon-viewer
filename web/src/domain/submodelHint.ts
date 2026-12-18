@@ -1,4 +1,4 @@
-import type { HeaderSettings, TileKind, TileSettings } from '@axon-viewer/shared';
+import { refId, submodelName, type HeaderSettings, type TileKind, type TileSettings } from '@axon-viewer/shared';
 import type { Reference } from './aasTypes';
 
 /** Was sich über ein Teilmodell sagen lässt, bevor es geladen ist: aus der Referenz in der Schale. */
@@ -24,18 +24,7 @@ const NAME_KINDS: Record<TileKind, RegExp> = {
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\/+$/, '');
 
-/** Name aus der Teilmodell-ID: Axon-Schema …/sm/<Name>?itemId=…, sonst letzter Pfad- oder URN-Teil. */
-export function submodelName(id: string): string {
-  const axon = /\/sm\/([^/?#]+)\/?(?:[?#]|$)/.exec(id);
-  if (axon) return decodeURIComponent(axon[1]!);
-  const bare = id.replace(/[?#].*$/, '').replace(/\/+$/, '');
-  const last = bare.split(/[/:]/).filter(Boolean).at(-1);
-  return last ? decodeURIComponent(last) : id;
-}
-
-export function refId(ref: Reference): string | undefined {
-  return ref.keys?.find((k) => k.type === 'Submodel')?.value ?? ref.keys?.[0]?.value;
-}
+export { refId, submodelName };
 
 export function hintFor(ref: Reference, tiles: TileSettings): SubmodelHint | null {
   const id = refId(ref);

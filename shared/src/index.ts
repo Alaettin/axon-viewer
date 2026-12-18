@@ -5,3 +5,7 @@ export * from './aasId';
 export * from './defaults';
 export * from './validation';
 export * from './icons';
+export * from './aasTypes';
+export * from './aasHelpers';
+export * from './dppModel';
+export * from './dppPassport';

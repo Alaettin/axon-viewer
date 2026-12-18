@@ -1,3 +1,4 @@
+import { isNotFoundResponse } from '@axon-viewer/shared';
 import { HttpError } from '../api/httpClient';
 
 /**
@@ -8,11 +9,7 @@ import { HttpError } from '../api/httpClient';
  */
 export function isNotFound(err: unknown): boolean {
   if (!(err instanceof HttpError)) return false;
-  if (err.status === 404 || err.status === 400) return true;
-  if (err.status !== 503) return false;
-  const args = (err.body as { Arguments?: Record<string, unknown> } | null)?.Arguments;
-  const values = args ? Object.values(args) : [];
-  return values.length > 0 && values.every((v) => typeof v === 'string' && /^NotFound\b/i.test(v));
+  return isNotFoundResponse(err.status, err.body);
 }
 
 /** Nur echte Ausfälle wiederholen, und höchstens einmal. */

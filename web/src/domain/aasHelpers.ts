@@ -1,4 +1,4 @@
-import { base64Url } from '@axon-viewer/shared';
+import { base64Url, childrenOf, isContainer, semanticIdOf } from '@axon-viewer/shared';
 import type { LangString, Reference, Submodel, SubmodelElement } from './aasTypes';
 
 /** Text in der gewünschten Sprache, sonst Englisch, Deutsch oder der erste Eintrag. */
@@ -10,22 +10,7 @@ export function pickLang(list: LangString[] | undefined | null, locale: string):
   return by(lang) ?? by('en') ?? list[0]?.text;
 }
 
-export function semanticIdOf(x: { semanticId?: Reference } | undefined): string {
-  return x?.semanticId?.keys?.[0]?.value ?? '';
-}
-
-export function isContainer(el: SubmodelElement): boolean {
-  return el.modelType === 'SubmodelElementCollection' || el.modelType === 'SubmodelElementList' || el.modelType === 'Entity';
-}
-
-/** Kinder eines Elements: Kollektion und Liste über value, Entity über statements. */
-export function childrenOf(el: SubmodelElement): SubmodelElement[] {
-  if (el.modelType === 'Entity') return Array.isArray(el.statements) ? el.statements : [];
-  if (el.modelType === 'SubmodelElementCollection' || el.modelType === 'SubmodelElementList') {
-    return Array.isArray(el.value) ? (el.value as SubmodelElement[]) : [];
-  }
-  return [];
-}
+export { childrenOf, isContainer, semanticIdOf };
 
 /** Lesbarer Wert eines einfachen Elements, oder undefined. */
 export function displayValue(el: SubmodelElement | undefined, locale: string): string | undefined {

@@ -8,6 +8,7 @@ import fastifyStatic from '@fastify/static';
 import fastifySwagger from '@fastify/swagger';
 import fastifySwaggerUi from '@fastify/swagger-ui';
 import { customPresetSchema, isBuiltinPreset, presetInputSchema, publishProblems, viewerConfigSchema, type ConfigDocument } from '@axon-viewer/shared';
+import type { FetchImpl } from './axonClient';
 import { dppApi } from './dppApi';
 import { createFontCatalog, googleFontSource, type FontSource } from './fonts';
 import type { Env } from './env';
@@ -44,11 +45,13 @@ export interface BuildOptions {
   logger?: boolean;
   /** Quelle der Google-Schriftliste; Tests setzen eine eigene ein */
   fontSource?: FontSource;
+  /** Abruf bei Axon Core für die DPP-API; Tests setzen eine Attrappe ein */
+  fetchImpl?: FetchImpl;
 }
 
-export async function buildApp({ env, logger = false, fontSource = googleFontSource }: BuildOptions): Promise<FastifyInstance> {
+export async function buildApp({ env, logger = false, fontSource = googleFontSource, fetchImpl = (url, init) => fetch(url, init) }: BuildOptions): Promise<FastifyInstance> {
   const fontCatalog = createFontCatalog(fontSource);
-  const app = Fastify({ logger, bodyLimit: 256 * 1024 });
+  const app = Fastify({ logger, bodyLimit: 256 * 1024, trustProxy: true });
   const store = new ConfigStore(env.dataDir);
 
   await app.register(fastifyJwt, { secret: env.jwtSecret, sign: { expiresIn: TOKEN_TTL } });
@@ -57,12 +60,12 @@ export async function buildApp({ env, logger = false, fontSource = googleFontSou
   // OpenAPI nur für die DPP-API (EN 18222); Routen ohne Tag, also /api/*, bleiben draußen
   await app.register(fastifySwagger, {
     openapi: {
-      info: { title: 'DPP API (EN 18222)', version: '1.0.0', description: 'Mandatory read methods of EN 18222:2026, clause 4.1. Placeholders: every call returns 501 ServerNotImplemented.' },
+      info: { title: 'DPP API (EN 18222)', version: '1.0.0', description: 'Mandatory read methods of EN 18222:2026, clause 4.1. Passports are composed from the AAS server and the published configuration, in the compressed representation of EN 18223.' },
     },
     hideUntagged: true,
   });
   await app.register(fastifySwaggerUi, { routePrefix: '/swagger' });
-  await app.register(dppApi);
+  await app.register(dppApi, { store, fetchImpl });
 
   const requireAdmin = async (req: FastifyRequest, reply: FastifyReply) => {
     try {
