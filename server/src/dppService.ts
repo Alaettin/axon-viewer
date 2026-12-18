@@ -72,18 +72,19 @@ export async function passportForItem(
       return id ? [{ id, name: submodelName(id), semanticId: ref.referredSemanticId?.keys?.[0]?.value ?? '' }] : [];
     });
 
-    let meta: DppMeta;
-    if (config.dpp.source === 'submodel') {
-      const ref = refs.find(isDppMetadataHint);
-      if (!ref) throw new DppError(404, 'No digital product passport exists for this product.');
-      meta = dppFromSubmodel(await axon.submodel(ref.id));
-    } else {
-      meta = dppFromConfig(config.dpp, shell, itemId, idDomain);
-    }
+    const { source, metadataSemanticId } = config.dpp;
+    const isMeta = (r: (typeof refs)[number]) => isDppMetadataHint(r, metadataSemanticId);
+    const ref = source === 'backoffice' ? undefined : refs.find(isMeta);
+    if (source === 'submodel' && !ref) throw new DppError(404, 'No digital product passport exists for this product.');
+    // „auto“: ohne Teilmodell (oder wenn es fehlt) gelten die Angaben aus dem Backoffice; ein Ausfall von Axon bricht ab
+    const fromSubmodel = ref
+      ? await axon.submodel(ref.id).catch((e: unknown) => (source === 'auto' && e instanceof AxonError && e.kind === 'notFound' ? null : Promise.reject(e)))
+      : null;
+    const meta: DppMeta = fromSubmodel ? dppFromSubmodel(fromSubmodel) : dppFromConfig(config.dpp, shell, itemId, idDomain);
     if (!representation) return { meta };
 
     // Inhalte laut referredSemanticId; Referenzen ohne sie werden geladen und nach ihrer semanticId gefiltert
-    const wanted = refs.filter((r) => !isDppMetadataHint(r) && (r.semanticId ? inContent(r.semanticId, meta.contentIds) : true));
+    const wanted = refs.filter((r) => !isMeta(r) && (r.semanticId ? inContent(r.semanticId, meta.contentIds) : true));
     // Ein fehlendes Inhalts-Teilmodell lässt nur seinen Abschnitt weg; ein Ausfall von Axon bricht ab
     const loaded = await mapLimit(wanted, AXON_CONCURRENCY, (r) =>
       axon.submodel(r.id).catch((e: unknown) => (e instanceof AxonError && e.kind === 'notFound' ? null : Promise.reject(e))),

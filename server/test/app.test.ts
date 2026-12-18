@@ -307,12 +307,14 @@ describe('DPP-API (EN 18222) und Swagger', () => {
 
   /** Attrappe von Axon Core aus dem Fixture; calls zählt die Aufrufe. */
   let calls: string[];
-  const fakeAxon = (opts: { withDpp?: boolean; status?: number } = {}): FetchImpl => {
+  const fakeAxon = (opts: { withDpp?: boolean; status?: number; dppSemanticId?: string; dppMissing?: boolean } = {}): FetchImpl => {
     const shell = structuredClone(fixture.shell);
     const submodels = [...fixture.submodels];
     if (opts.withDpp) {
-      shell.submodels = [...(shell.submodels ?? []), { type: 'ModelReference', keys: [{ type: 'Submodel', value: DPP_SM_ID }] }];
-      submodels.push(dppSubmodel);
+      const referredSemanticId = opts.dppSemanticId ? { type: 'ExternalReference' as const, keys: [{ type: 'GlobalReference' as const, value: opts.dppSemanticId }] } : undefined;
+      shell.submodels = [...(shell.submodels ?? []), { type: 'ModelReference', keys: [{ type: 'Submodel', value: DPP_SM_ID }], ...(referredSemanticId && { referredSemanticId }) }];
+      // dppMissing: die Schale verweist auf DppMetadata, Axon kennt es aber nicht
+      if (!opts.dppMissing) submodels.push(referredSemanticId ? { ...dppSubmodel, semanticId: referredSemanticId } : dppSubmodel);
     }
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
     return async (url) => {
@@ -326,13 +328,13 @@ describe('DPP-API (EN 18222) und Swagger', () => {
   };
 
   /** App mit veröffentlichter Konfiguration gegen die Attrappe. */
-  async function dppApp(fetchImpl: FetchImpl, source: 'backoffice' | 'submodel' = 'backoffice') {
+  async function dppApp(fetchImpl: FetchImpl, source: 'backoffice' | 'submodel' | 'auto' = 'backoffice', metadataSemanticId?: string) {
     const a = await buildApp({ env: env(dir), fetchImpl });
     const login = await a.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'admin', password: 'password' } });
     const auth = { authorization: `Bearer ${login.json<{ token: string }>().token}` };
     const cfg = defaultConfig();
     cfg.server = { baseUrl: AXON, idDomain: DOMAIN, testItemId: '181363' };
-    cfg.dpp = { ...cfg.dpp, source, lastUpdate: '2026-12-01', economicOperatorId: 'gxx:ppp456789', contentSpecificationIds: [NAMEPLATE, '0173-1#01-AHX837#002'] };
+    cfg.dpp = { ...cfg.dpp, source, ...(metadataSemanticId && { metadataSemanticId }), lastUpdate: '2026-12-01', economicOperatorId: 'gxx:ppp456789', contentSpecificationIds: [NAMEPLATE, '0173-1#01-AHX837#002'] };
     expect((await a.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: cfg })).statusCode).toBe(200);
     return a;
   }
@@ -480,6 +482,44 @@ describe('DPP-API (EN 18222) und Swagger', () => {
     local = await dppApp(fakeAxon(), 'submodel');
     const res = await get(local, byProduct(PRODUCT_ID));
     expect(res.statusCode).toBe(404);
+  });
+
+  it('nimmt bei Quelle „auto“ DppMetadata, wenn vorhanden, sonst die Angaben aus dem Backoffice', async () => {
+    local = await dppApp(fakeAxon({ withDpp: true }), 'auto');
+    const fromSm = await get(local, byProduct(PRODUCT_ID));
+    expect(fromSm.statusCode).toBe(200);
+    expect(fromSm.json()).toMatchObject({ digitalProductPassportId: 'https://example.org/dpp/4711?itemId=181363', granularity: 'Batch' });
+    await local.close();
+
+    // ohne Verweis auf DppMetadata und mit Verweis, aber ohne Teilmodell in Axon
+    for (const axon of [fakeAxon(), fakeAxon({ withDpp: true, dppMissing: true })]) {
+      local = await dppApp(axon, 'auto');
+      const res = await get(local, byProduct(PRODUCT_ID));
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ digitalProductPassportId: PASS_ID, granularity: 'Model', lastUpdated: '2026-12-01T00:00:00Z' });
+      await local.close();
+    }
+    local = undefined;
+  });
+
+  it('erkennt DppMetadata an der eingestellten semanticId', async () => {
+    const own = 'urn:example:dpp-metadata:2';
+    local = await dppApp(fakeAxon({ withDpp: true, dppSemanticId: own }), 'submodel', own);
+    const res = await get(local, byProduct(PRODUCT_ID));
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ granularity: 'Batch' });
+    await local.close();
+    // mit der Vorgabe passt die semanticId nicht: kein Pass
+    local = await dppApp(fakeAxon({ withDpp: true, dppSemanticId: own }), 'submodel');
+    expect((await get(local, byProduct(PRODUCT_ID))).statusCode).toBe(404);
+  });
+
+  it('weist eine leere semanticId beim Speichern ab', async () => {
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'admin', password: 'password' } });
+    const cfg = defaultConfig();
+    cfg.dpp.metadataSemanticId = '  ';
+    const headers = { authorization: `Bearer ${login.json<{ token: string }>().token}` };
+    expect((await app.inject({ method: 'PUT', url: '/api/admin/config', headers, payload: cfg })).statusCode).toBe(400);
   });
 
   it('gibt 502, wenn Axon Core ausfällt', async () => {

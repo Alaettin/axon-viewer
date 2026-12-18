@@ -1032,6 +1032,57 @@ test('DPP aus dem Teilmodell: Angaben und Inhalte je Asset', async ({ page, cont
   await expect(stack).toHaveAttribute('data-layout', 'list');
 });
 
+test('DPP „aus dem Produkt, sonst von hier“: semanticId vorbelegt und änderbar, Asset mit DppMetadata nutzt es', async ({ page, context }) => {
+  test.skip(process.env.E2E_MOCK !== '1', 'braucht das DppMetadata-Teilmodell aus dem Mock');
+  await mockDppSubmodel(context);
+  await login(page);
+  await page.goto('/backoffice/dpp');
+  await expect(page.locator('.mode__title')).toHaveText(['Aus dem Produkt', 'Aus dem Produkt, sonst von hier', 'Hier für alle Produkte']);
+  const sem = page.locator('[data-test=dpp-semanticId]');
+  await expect(sem).toHaveValue('https://admin-shell.io/idta/cds/dppMetadata/1');
+  await page.locator('[data-test=dpp-source-auto]').check();
+  // Angaben von hier gelten für Produkte ohne Teilmodell
+  await expect(page.locator('[data-test=dpp-fields]')).toBeVisible();
+  await expect(page.locator('[data-test=dpp-auto-hint]')).toHaveText('Gilt für Produkte ohne Teilmodell DppMetadata.');
+  await expect(page.locator('[data-test=dpp-content] fieldset')).toBeEnabled();
+  // Vorgabe-Knopf nur bei abweichender semanticId; leer zeigt den Hinweis
+  await expect(page.locator('[data-test=dpp-semanticId-reset]')).toHaveCount(0);
+  await sem.fill('');
+  await expect(page.locator('[data-test=dpp-semanticId-field] .fld__warn')).toHaveText('Ohne semanticId findet der Viewer das Teilmodell nicht.');
+  await page.locator('[data-test=dpp-semanticId-reset]').click();
+  await expect(sem).toHaveValue('https://admin-shell.io/idta/cds/dppMetadata/1');
+  // nur bei „Hier für alle“ kein Feld
+  await page.locator('[data-test=dpp-source-backoffice]').check();
+  await expect(page.locator('[data-test=dpp-semanticId-field]')).toHaveCount(0);
+  await page.locator('[data-test=dpp-source-auto]').check();
+  await save(page);
+
+  await page.goto(`/${ITEM}/dpp`);
+  await expect(page.locator('[data-test=dpp-passportId]')).toContainText('https://example.org/dpp/4711');
+  await expect(page.locator('[data-test=dpp-granularity]')).toContainText('Charge');
+});
+
+test('DPP „aus dem Produkt, sonst von hier“: ohne DppMetadata oder wenn es fehlt, gelten die Angaben von hier', async ({ page, context }) => {
+  test.skip(process.env.E2E_MOCK !== '1', 'braucht das DppMetadata-Teilmodell aus dem Mock');
+  const fromHere = async () => {
+    await expect(page.locator('[data-test=dpp-passportId]')).toContainText(`https://viewer-rc.test.dti.neoception.dev/at/dpp?itemId=${ITEM}`);
+    await expect(page.locator('[data-test=dpp-operatorId]')).toContainText('gxx:op-123');
+    await expect(page.locator('[data-test=dpp-granularity]')).toContainText('Einzelstück');
+    await expect(page.locator('[data-test=dpp-none]')).toHaveCount(0);
+  };
+  await page.goto(`/${ITEM}/dpp`);
+  await fromHere();
+  // Schale verweist auf DppMetadata, Axon liefert es nicht
+  await mockDppSubmodel(context, { missing: true });
+  await page.reload();
+  await fromHere();
+  // zurück auf „Aus dem Produkt“ für den nächsten Test
+  await login(page);
+  await page.goto('/backoffice/dpp');
+  await page.locator('[data-test=dpp-source-submodel]').check();
+  await save(page);
+});
+
 test('DPP aus dem Teilmodell, Asset ohne Pass: Hinweis; danach DPP wieder aus', async ({ page }) => {
   await page.goto(`/${ITEM}/dpp`);
   await expect(page.locator('[data-test=dpp-none]')).toContainText('Für dieses Produkt liegt kein digitaler Produktpass vor.');

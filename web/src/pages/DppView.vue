@@ -23,6 +23,7 @@ import { buildStandardModel } from '../domain/standardModel';
 import { headerUses } from '../domain/submodelHint';
 import { buildTileList } from '../domain/tileList';
 import { dppFromConfig, dppFromSubmodel, inContent, isDppMetadataHint, type DppMeta } from '../domain/dppModel';
+import { isNotFound } from '../domain/aasErrors';
 
 const route = useRoute();
 const { t, locale } = useI18n();
@@ -39,17 +40,22 @@ const { layout: chosenLayout, offered, setLayout } = useLayout(config);
 /* Mobil gibt es nur die Liste, wie in Business */
 const layout = computed(() => (mobile.value ? 'list' : chosenLayout.value));
 
-const fromSubmodel = computed(() => config.value.dpp.source === 'submodel');
-const metaResult = computed(() => (fromSubmodel.value ? results.value.find((r) => isDppMetadataHint(r.hint)) : undefined));
+const isMeta = (h: { semanticId: string; name: string }) => isDppMetadataHint(h, config.value.dpp.metadataSemanticId);
+const metaResult = computed(() => (config.value.dpp.source === 'backoffice' ? undefined : results.value.find((r) => isMeta(r.hint))));
 
-/** Angaben des Passes; null: kein Pass (Quelle Teilmodell, Schale ohne DppMetadata), undefined: lädt noch */
+/**
+ * Angaben des Passes; null: kein Pass (Quelle Teilmodell, Schale ohne DppMetadata), undefined: lädt noch.
+ * Bei „auto“ gelten ohne Teilmodell, oder wenn es fehlt, die Angaben aus dem Backoffice.
+ */
 const meta = computed<DppMeta | null | undefined>(() => {
   if (!shell.value) return undefined;
-  if (!fromSubmodel.value) {
+  const source = config.value.dpp.source;
+  const r = metaResult.value;
+  const fallback = source === 'backoffice' || (source === 'auto' && (!r || (!!r.error && isNotFound(r.error))));
+  if (fallback) {
     const origin = typeof location === 'undefined' ? '' : location.origin;
     return dppFromConfig(config.value.dpp, shell.value, itemId.value, resolveIdDomain(config.value.server.idDomain, origin));
   }
-  const r = metaResult.value;
   if (!r) return null;
   if (r.raw) return dppFromSubmodel(r.raw.data);
   return r.error ? null : undefined;
@@ -81,7 +87,7 @@ const tiles = computed(() => {
   const ids = contentIds.value;
   const order = (semanticId: string) => ids.findIndex((c) => inContent(semanticId, [c]));
   const sources = results.value
-    .filter((r) => !isDppMetadataHint(r.hint) && inContent(r.hint.semanticId, ids))
+    .filter((r) => !isMeta(r.hint) && inContent(r.hint.semanticId, ids))
     .map((r) => ({ id: r.id, hint: r.hint, loaded: !!r.raw, loading: r.loading, error: r.error }));
   const rank = new Map(sources.map((s, i) => [s.id, order(s.hint.semanticId) * 1000 + i]));
   return buildTileList(sources, model.value).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);

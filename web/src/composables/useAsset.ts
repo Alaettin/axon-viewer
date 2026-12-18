@@ -52,7 +52,8 @@ export function useAsset(itemId: Ref<string>, opts: UseAssetOptions = { view: 'e
   const reasonFor = (h: SubmodelHint): string | null => {
     if (opts.view === 'expert') return 'Experten-Ansicht';
     if (opts.view === 'dpp') {
-      if (config.value.dpp.source === 'submodel' && isDppMetadataHint(h)) return 'DPP-Metadaten';
+      const { source, metadataSemanticId } = config.value.dpp;
+      if (source !== 'backoffice' && isDppMetadataHint(h, metadataSemanticId)) return 'DPP-Metadaten';
       return inContent(h.semanticId, opts.dppContent?.value ?? []) ? 'DPP-Inhalt' : null;
     }
     if (!onDemand.value) return 'Sofort laden';

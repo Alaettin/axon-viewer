@@ -181,6 +181,14 @@ describe('Migration älterer Konfigurationen', () => {
     expect(cfg.dpp.contentSpecificationIds).toContain('https://admin-shell.io/idta/cds/nameplate/4');
   });
 
+  it('DPP: ältere Fassung ohne semanticId bekommt die Vorgabe, eigene bleibt, leere wird abgewiesen', () => {
+    const cfg = defaultConfig();
+    const { metadataSemanticId: _, ...oldDpp } = cfg.dpp;
+    expect(viewerConfigSchema.parse({ ...cfg, dpp: { ...oldDpp, source: 'submodel' } }).dpp).toMatchObject({ source: 'submodel', metadataSemanticId: 'https://admin-shell.io/idta/cds/dppMetadata/1' });
+    expect(viewerConfigSchema.parse({ ...cfg, dpp: { ...cfg.dpp, source: 'auto', metadataSemanticId: ' urn:x:dpp ' } }).dpp).toMatchObject({ source: 'auto', metadataSemanticId: 'urn:x:dpp' });
+    expect(viewerConfigSchema.safeParse({ ...cfg, dpp: { ...cfg.dpp, metadataSemanticId: ' ' } }).success).toBe(false);
+  });
+
   it('DPP: nur Datum oder leer, nur bekannte Quellen, Inhalte ohne Leere und Wiederholung', () => {
     const cfg = defaultConfig();
     const withDpp = (dpp: object) => viewerConfigSchema.safeParse({ ...cfg, dpp: { ...cfg.dpp, ...dpp } });

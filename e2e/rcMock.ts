@@ -94,9 +94,10 @@ const dppSubmodel = {
 
 /**
  * Zusätzlich zu mockRc: die Schale verweist auf ein DppMetadata-Teilmodell. Später angelegte Routen
- * gehen in Playwright vor; alles andere fällt an mockRc durch.
+ * gehen in Playwright vor; alles andere fällt an mockRc durch. missing: die Schale verweist darauf,
+ * das Teilmodell selbst fehlt (404 von mockRc).
  */
-export async function mockDppSubmodel(context: BrowserContext) {
+export async function mockDppSubmodel(context: BrowserContext, opts: { missing?: boolean } = {}) {
   await context.route('https://rc.test.dti.neoception.dev/**', async (route) => {
     const url = new URL(route.request().url());
     const [, kind, id, ...rest] = url.pathname.split('/');
@@ -105,7 +106,7 @@ export async function mockDppSubmodel(context: BrowserContext) {
       const ref = { type: 'ModelReference', keys: [{ type: 'Submodel', value: DPP_SM_ID }], referredSemanticId: dppSubmodel.semanticId };
       return json(route, 200, { ...fixture.shell, submodels: [...fixture.shell.submodels, ref] });
     }
-    if (route.request().method() === 'GET' && kind === 'submodels' && fromB64(id!) === DPP_SM_ID && !rest.length) {
+    if (!opts.missing && route.request().method() === 'GET' && kind === 'submodels' && fromB64(id!) === DPP_SM_ID && !rest.length) {
       await new Promise((r) => setTimeout(r, DELAY_MS));
       return json(route, 200, dppSubmodel);
     }

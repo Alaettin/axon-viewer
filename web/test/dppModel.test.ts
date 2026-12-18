@@ -85,6 +85,10 @@ describe('DPP aus dem Teilmodell', () => {
     expect(isDppMetadataHint({ semanticId: 'https://admin-shell.io/idta/cds/dppMetadata/1/', name: 'X' })).toBe(true);
     expect(isDppMetadataHint({ semanticId: 'https://admin-shell.io/idta/cds/nameplate/4', name: 'DppMetadata' })).toBe(false);
     expect(isDppMetadataHint({ semanticId: '', name: 'DppMetadata' })).toBe(true);
+    // eingestellte semanticId: nur sie zählt, die Vorgabe dann nicht mehr
+    expect(isDppMetadataHint({ semanticId: 'urn:x:DPP/', name: 'X' }, 'urn:x:dpp')).toBe(true);
+    expect(isDppMetadataHint({ semanticId: 'https://admin-shell.io/idta/cds/dppMetadata/1', name: 'X' }, 'urn:x:dpp')).toBe(false);
+    expect(isDppMetadataHint({ semanticId: '', name: 'DppMetadata' }, 'urn:x:dpp')).toBe(true);
   });
 
   it('Inhalte vergleichen ohne Groß- und Kleinschreibung und Schrägstrich am Ende', () => {

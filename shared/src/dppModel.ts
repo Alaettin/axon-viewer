@@ -32,14 +32,14 @@ export interface DppMeta {
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\/+$/, '');
 
-/** Ob die semanticId die des DppMetadata-Teilmodells ist. */
-export function isDppSemanticId(semanticId: string): boolean {
-  return !!semanticId && norm(semanticId) === norm(DPP_SEMANTIC_ID);
+/** Ob die semanticId die des DppMetadata-Teilmodells ist (expected: die im Backoffice eingestellte). */
+export function isDppSemanticId(semanticId: string, expected: string = DPP_SEMANTIC_ID): boolean {
+  return !!semanticId && norm(semanticId) === norm(expected);
 }
 
 /** Ob ein Teilmodell der Schale das DppMetadata ist: per semanticId, ohne sie per Name. */
-export function isDppMetadataHint(h: { semanticId: string; name: string }): boolean {
-  return h.semanticId ? isDppSemanticId(h.semanticId) : /^dpp_?metadata$/i.test(h.name);
+export function isDppMetadataHint(h: { semanticId: string; name: string }, expected: string = DPP_SEMANTIC_ID): boolean {
+  return h.semanticId ? isDppSemanticId(h.semanticId, expected) : /^dpp_?metadata$/i.test(h.name);
 }
 
 /** Ob eine semanticId zu den Inhalten des Passes gehört. */

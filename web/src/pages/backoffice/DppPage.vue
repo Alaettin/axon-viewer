@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * Backoffice „DPP“: woher die Metadaten des Passes kommen (Teilmodell des Assets oder hier für alle Assets),
+ * Backoffice „DPP“: woher die Metadaten des Passes kommen (Teilmodell des Assets, Teilmodell sonst hier,
+ * oder hier für alle Assets), an welcher semanticId das Teilmodell erkannt wird,
  * die Angaben selbst und welche Teilmodelle zum Pass gehören (contentSpecificationIds).
  */
 import { computed, ref } from 'vue';
@@ -18,7 +19,11 @@ const { t } = useI18n();
 const admin = useAdminStore();
 const draft = computed(() => admin.draft.value!);
 const dpp = computed(() => draft.value.dpp);
-const here = computed(() => dpp.value.source === 'backoffice');
+/** Angaben von hier gelten: für alle Produkte oder für die ohne Teilmodell */
+const here = computed(() => dpp.value.source !== 'submodel');
+const usesSubmodel = computed(() => dpp.value.source !== 'backoffice');
+const semanticIdMissing = computed(() => !dpp.value.metadataSemanticId.trim());
+const SOURCE_KEYS = { submodel: 'Submodel', auto: 'Auto', backoffice: 'Backoffice' } as const;
 
 /* Beispielwerte für die automatischen Angaben: immer das Beispielprodukt */
 const preview = usePreviewAsset();
@@ -68,17 +73,29 @@ function addCustom() {
       <label v-for="s in DPP_SOURCES" :key="s" class="mode" :class="{ 'is-active': dpp.source === s }">
         <input v-model="dpp.source" type="radio" name="dpp-source" :value="s" :data-test="`dpp-source-${s}`" />
         <span class="mode__text">
-          <span class="mode__title">{{ t(s === 'submodel' ? 'backoffice.dpp.sourceSubmodel' : 'backoffice.dpp.sourceBackoffice') }}</span>
-          <span class="mode__hint">{{ t(s === 'submodel' ? 'backoffice.dpp.sourceSubmodelHint' : 'backoffice.dpp.sourceBackofficeHint') }}</span>
-          <span v-if="s === 'submodel'" class="mode__hint">{{ t('backoffice.dpp.expected') }}: <span class="mono">{{ DPP_SEMANTIC_ID }}</span></span>
+          <span class="mode__title">{{ t(`backoffice.dpp.source${SOURCE_KEYS[s]}`) }}</span>
+          <span class="mode__hint">{{ t(`backoffice.dpp.source${SOURCE_KEYS[s]}Hint`) }}</span>
         </span>
       </label>
+    </div>
+    <div v-if="usesSubmodel" class="fld" data-test="dpp-semanticId-field">
+      <span class="fld__head">
+        <label class="fld__label" for="dpp-semanticId">{{ t('backoffice.dpp.semanticId') }}</label>
+        <span class="fld__tag">{{ t('backoffice.dpp.required') }}</span>
+      </span>
+      <span class="fld__rule">{{ t('backoffice.dpp.semanticIdHint') }}</span>
+      <span class="sem">
+        <AvInput id="dpp-semanticId" v-model="dpp.metadataSemanticId" class="mono sem__input" maxlength="500" :invalid="semanticIdMissing" data-test="dpp-semanticId" />
+        <AvButton v-if="dpp.metadataSemanticId.trim() !== DPP_SEMANTIC_ID" size="sm" variant="ghost" data-test="dpp-semanticId-reset" @click="dpp.metadataSemanticId = DPP_SEMANTIC_ID">{{ t('backoffice.dpp.semanticIdReset') }}</AvButton>
+      </span>
+      <span v-if="semanticIdMissing" class="fld__warn">{{ t('backoffice.dpp.semanticIdMissing') }}</span>
     </div>
   </section>
 
   <section v-if="here" class="bo-card dpp" data-test="dpp-fields">
     <h2 class="bo-card__title">{{ t('backoffice.dpp.fields') }}</h2>
     <p class="note">{{ t('backoffice.dpp.fieldsHint') }}</p>
+    <p v-if="dpp.source === 'auto'" class="fld__warn" data-test="dpp-auto-hint">{{ t('backoffice.dpp.autoHint') }}</p>
 
     <div v-for="f in autoFields" :key="f.key" class="fld is-auto" :data-test="`dpp-auto-${f.key}`">
       <span class="fld__head">
@@ -244,6 +261,15 @@ function addCustom() {
   background: #f6f7f8;
   padding: 8px 10px;
   overflow-wrap: anywhere;
+}
+.sem {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.sem__input {
+  flex: 1;
+  min-width: 0;
 }
 .fld__date {
   max-width: 220px;

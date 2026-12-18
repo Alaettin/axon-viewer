@@ -331,8 +331,11 @@ export function defaultFooter(poweredBy = true): z.infer<typeof footerSchema> {
 
 /** semanticId des Teilmodells „Digital Product Passport, Part 1: Metadata“ (IDTA 02099-1, Mai 2026) */
 export const DPP_SEMANTIC_ID = 'https://admin-shell.io/idta/cds/dppMetadata/1';
-/** Woher die Metadaten des Passes kommen: aus dem Teilmodell des Assets oder für alle Assets aus dem Backoffice */
-export const DPP_SOURCES = ['submodel', 'backoffice'] as const;
+/**
+ * Woher die Metadaten des Passes kommen: aus dem Teilmodell des Assets, aus dem Teilmodell und ohne es
+ * aus dem Backoffice, oder für alle Assets aus dem Backoffice
+ */
+export const DPP_SOURCES = ['submodel', 'auto', 'backoffice'] as const;
 
 /** Vorschläge für die Inhalte des Passes (contentSpecificationIds): die bekannten Teilmodelle. */
 export const KNOWN_DPP_CONTENT: readonly { id: string; label: string }[] = [
@@ -342,6 +345,8 @@ export const KNOWN_DPP_CONTENT: readonly { id: string; label: string }[] = [
 
 export const dppSchema = z.object({
   source: z.enum(DPP_SOURCES),
+  /** semanticId, an der der Viewer das Teilmodell DppMetadata erkennt */
+  metadataSemanticId: z.string().trim().min(1, 'semanticId fehlt').max(500),
   /** dppSchemaVersion; EN 18223 legt noch kein Schema fest, Vorgabe ist das Beispiel der Norm */
   schemaVersion: shortText,
   /** dppStatus; die Norm nennt nur das Beispiel „Active“ */
@@ -359,6 +364,7 @@ export const dppSchema = z.object({
 export function defaultDpp(): z.infer<typeof dppSchema> {
   return {
     source: 'backoffice',
+    metadataSemanticId: DPP_SEMANTIC_ID,
     schemaVersion: 'ENXXX:v1.0',
     status: 'Active',
     lastUpdate: '',
@@ -402,6 +408,8 @@ function migrateConfig(raw: unknown): unknown {
   c.icons ??= defaultIcons();
   c.sectionHead ??= defaultSectionHead();
   c.dpp ??= defaultDpp();
+  // bis 18.12.2026 war die semanticId des DppMetadata fest
+  if (c.dpp && typeof c.dpp === 'object' && !('metadataSemanticId' in c.dpp)) c.dpp = { ...(c.dpp as object), metadataSemanticId: DPP_SEMANTIC_ID };
   c.pocBanner ??= defaultPocBanner();
   return c;
 }
