@@ -1,4 +1,5 @@
 import { de as vuetifyDe } from 'vuetify/locale';
+import { POC_BANNER_DEFAULT_TEXT } from '@axon-viewer/shared';
 
 export default {
   $vuetify: vuetifyDe,
@@ -175,7 +176,7 @@ export default {
     copy: '{label} kopieren',
   },
   poc: {
-    text: 'Proof of Concept: nur für den internen Gebrauch',
+    text: POC_BANNER_DEFAULT_TEXT.de as string,
   },
   backoffice: {
     title: 'Backoffice',

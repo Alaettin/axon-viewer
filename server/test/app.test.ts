@@ -365,10 +365,37 @@ describe('DPP-API (EN 18222) und Swagger', () => {
     ]);
   });
 
-  it('liefert die Swagger-Seite unter /swagger', async () => {
+  it('liefert die Swagger-Seite unter /swagger mit eigenem Titel, AXON-Logo und Rückweg statt Fastify', async () => {
     const res = await app.inject({ method: 'GET', url: '/swagger/' });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('text/html');
+    expect(res.body).toContain('<title>Axon Viewer · DPP API</title>');
+    expect(res.body).toContain('theme/axon.js');
+    const init = (await app.inject({ method: 'GET', url: '/swagger/static/swagger-initializer.js' })).body;
+    expect(init).toContain("img.href = '/'");
+    const logo = Buffer.from(/data:image\/svg\+xml;base64,([^']+)/.exec(init)![1]!, 'base64').toString();
+    expect(logo).not.toMatch(/fastify/i);
+    expect(logo).toContain('<svg');
+    const theme = await app.inject({ method: 'GET', url: '/swagger/static/theme/axon.js' });
+    expect(theme.statusCode).toBe(200);
+    expect(theme.body).toContain('Back to the viewer');
+    expect(theme.body).toContain('banner.enabled');
+  });
+
+  it('nennt in der API-Doku keine Normabschnitte und keine Kapitelnummern', async () => {
+    const doc = (await app.inject({ method: 'GET', url: '/swagger/json' })).json<Record<string, unknown>>();
+    const texts: string[] = [];
+    const walk = (v: unknown, key = ''): void => {
+      if (key === 'examples' || key === 'example') return;
+      if (typeof v === 'string' && ['summary', 'description', 'title'].includes(key)) texts.push(v);
+      else if (Array.isArray(v)) v.forEach((x) => walk(x));
+      else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => walk(x, k));
+    };
+    walk(doc);
+    expect(texts.length).toBeGreaterThan(10);
+    // Zahlen wie 4.2 oder 7.2 sind Abschnitte; Normnamen höchstens in der einen Beschreibung der API
+    expect(texts.filter((t) => /\b\d+\.\d+\b/.test(t.replace(/\d+\.\d+\.\d+/g, '')))).toEqual([]);
+    expect(texts.filter((t) => /EN 1822\d/.test(t))).toHaveLength(1);
   });
 
   it('ReadDPPById liefert den Pass aus dem Backoffice: Kopf und Inhalte unter ihrer Kennung', async () => {
@@ -464,10 +491,18 @@ describe('DPP-API (EN 18222) und Swagger', () => {
     expect(bulk.statusCode).toBe(502);
   });
 
-  it('gibt 501 für representation=full, 400 für unbekannte Darstellung', async () => {
+  it('liefert mit representation=full denselben Kopf und die Inhalte unter elements, 400 für unbekannte Darstellung', async () => {
     local = await dppApp(fakeAxon());
-    expect((await get(local, `${byId(PASS_ID)}?representation=full`)).statusCode).toBe(501);
-    expect((await get(local, `${byId(PASS_ID)}?representation=compressed`)).statusCode).toBe(200);
+    const compact = (await get(local, `${byId(PASS_ID)}?representation=compressed`)).json<Record<string, unknown>>();
+    const res = await get(local, `${byId(PASS_ID)}?representation=full`);
+    expect(res.statusCode).toBe(200);
+    const full = res.json<Record<string, unknown>>();
+    const header = Object.keys(compact).filter((k) => !(compact.contentSpecificationIds as string[]).includes(k));
+    expect(Object.keys(full)).toEqual([...header, 'elements']);
+    const sections = full.elements as { elementId: string; objectType: string; elements: unknown[] }[];
+    expect(sections.map((s) => s.elementId)).toEqual((compact.contentSpecificationIds as string[]).filter((id) => id in compact));
+    expect(sections.every((s) => s.objectType === 'DataElementCollection' && s.elements.length > 0)).toBe(true);
+    expect((await get(local, `${byProduct(PRODUCT_ID)}?representation=full`)).json<Record<string, unknown>>().elements).toEqual(sections);
     expect((await get(local, `${byId(PASS_ID)}?representation=bunt`)).statusCode).toBe(400);
   });
 

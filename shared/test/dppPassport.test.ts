@@ -3,6 +3,8 @@ import {
   assemblePassport,
   base64Url,
   compressedSubmodel,
+  dppFromSubmodel,
+  expandedSubmodel,
   itemIdFromDppId,
   itemIdFromProductId,
   passportHeader,
@@ -87,8 +89,121 @@ describe('kompakte Form nach EN 18223', () => {
 
   it('schachtelt Kollektionen als Objekt, Bereiche als min und max, Operationen entfallen', () => {
     expect(out.Address).toEqual({ City: 'Musterstadt' });
-    expect(out.Temp).toEqual({ min: '-20', max: '60' });
+    expect(out.Temp).toEqual({ min: -20, max: 60 });
     expect('Reset' in out).toBe(false);
+  });
+});
+
+const ref = (...values: string[]) => ({ type: 'ModelReference', keys: values.map((value) => ({ type: 'Submodel', value })) });
+
+/** AAS-Eigenheiten, die EN 18223 nicht kennt */
+const special: Submodel = {
+  id: 'urn:sm:special',
+  semanticId: sem('urn:special'),
+  submodelElements: [
+    {
+      modelType: 'Entity',
+      idShort: 'Part',
+      entityType: 'SelfManagedEntity',
+      globalAssetId: 'urn:asset:part',
+      statements: [{ modelType: 'Property', idShort: 'Serial', valueType: 'xs:string', value: 'S-1' }],
+    },
+    { modelType: 'ReferenceElement', idShort: 'Link', value: ref('urn:sm:other', 'Target') },
+    { modelType: 'Blob', idShort: 'Raw', contentType: 'text/plain', value: 'SGFsbG8=' },
+    { modelType: 'Property', idShort: 'Empty', valueType: 'xs:string' },
+    { modelType: 'File', idShort: 'NoFile', contentType: 'application/pdf' },
+    { modelType: 'RelationshipElement', idShort: 'Rel', first: ref('a'), second: ref('b') },
+  ],
+};
+
+describe('kompakte Form ohne AAS-Eigenheiten', () => {
+  const out = compressedSubmodel(special, 'https://aas.example.org');
+
+  it('gibt Entity nur mit ihren Aussagen, Referenz als Ziel, Blob als base64', () => {
+    expect(out.Part).toEqual({ Serial: 'S-1' });
+    expect(out.Link).toBe('Target');
+    expect(out.Raw).toBe('SGFsbG8=');
+  });
+
+  it('lässt Elemente ohne Wert und Beziehungen weg', () => {
+    expect(Object.keys(out)).toEqual(['Part', 'Link', 'Raw']);
+  });
+});
+
+describe('volle Form nach Anhang A', () => {
+  const sm: Submodel = {
+    id: 'https://viewer.example.org/sm/Nameplate?itemId=4711',
+    semanticId: sem('urn:nameplate'),
+    submodelElements: [
+      { modelType: 'Property', idShort: 'Count', semanticId: sem('0173-1#02-AAA001#001'), valueType: 'xs:int', value: '42' },
+      { modelType: 'MultiLanguageProperty', idShort: 'Name', value: [{ language: 'en', text: 'Sensor' }] },
+      { modelType: 'File', idShort: 'Manual', contentType: 'application/pdf', value: 'https://files.example.org/a.pdf' },
+      {
+        modelType: 'SubmodelElementList',
+        idShort: 'Tags',
+        valueTypeListElement: 'xs:string',
+        value: [
+          { modelType: 'Property', valueType: 'xs:string', value: 'a' },
+          { modelType: 'Property', valueType: 'xs:string', value: 'b' },
+        ],
+      },
+      { modelType: 'SubmodelElementCollection', idShort: 'Address', value: [{ modelType: 'Property', idShort: 'City', valueType: 'xs:string', value: 'Musterstadt' }] },
+      { modelType: 'Range', idShort: 'Temp', valueType: 'xs:int', min: '-20', max: '60' },
+      { modelType: 'Operation', idShort: 'Reset' },
+    ],
+  };
+  const out = expandedSubmodel(sm, 'urn:nameplate', 'https://aas.example.org');
+  const el = (id: string) => (out.elements as Record<string, unknown>[]).find((e) => e.elementId === id);
+
+  it('macht das Teilmodell zur Sammlung unter der contentSpecificationId', () => {
+    expect(out).toMatchObject({ elementId: 'urn:nameplate', objectType: 'DataElementCollection', dictionaryReference: 'urn:nameplate' });
+    expect((out.elements as unknown[]).map((e) => (e as { elementId: string }).elementId)).toEqual(['Count', 'Name', 'Manual', 'Tags', 'Address', 'Temp']);
+  });
+
+  it('gibt jedem Element Typ, Wörterbuchbezug und Datentyp in fester Reihenfolge', () => {
+    expect(el('Count')).toEqual({ elementId: 'Count', objectType: 'SingleValuedDataElement', dictionaryReference: '0173-1#02-AAA001#001', valueDataType: 'xs:int', value: 42 });
+    expect(Object.keys(el('Count')!)).toEqual(['elementId', 'objectType', 'dictionaryReference', 'valueDataType', 'value']);
+    expect(el('Name')).toEqual({ elementId: 'Name', objectType: 'MultiLanguageDataElement', valueDataType: 'xs:string', value: [{ value: 'Sensor', language: 'en' }] });
+    expect(el('Manual')).toEqual({ elementId: 'Manual', objectType: 'RelatedResource', contentType: 'application/pdf', url: 'https://files.example.org/a.pdf', resourceTitle: 'Manual' });
+  });
+
+  it('listet Kinder immer unter elements, Listeneinträge mit ihrem Index', () => {
+    expect(el('Tags')).toEqual({
+      elementId: 'Tags',
+      objectType: 'MultiValuedDataElement',
+      valueDataType: 'xs:string',
+      elements: [
+        { elementId: '0', objectType: 'SingleValuedDataElement', valueDataType: 'xs:string', value: 'a' },
+        { elementId: '1', objectType: 'SingleValuedDataElement', valueDataType: 'xs:string', value: 'b' },
+      ],
+    });
+    expect(el('Address')).toMatchObject({ objectType: 'DataElementCollection', elements: [{ elementId: 'City', value: 'Musterstadt' }] });
+    expect(el('Temp')).toMatchObject({ objectType: 'DataElementCollection', elements: [{ elementId: 'min', value: -20 }, { elementId: 'max', value: 60 }] });
+  });
+
+  it('behandelt AAS-Eigenheiten wie die kompakte Form', () => {
+    const full = expandedSubmodel(special, 'urn:special', 'https://aas.example.org');
+    expect(full.elements).toEqual([
+      {
+        elementId: 'Part',
+        objectType: 'DataElementCollection',
+        elements: [{ elementId: 'Serial', objectType: 'SingleValuedDataElement', valueDataType: 'xs:string', value: 'S-1' }],
+      },
+      { elementId: 'Link', objectType: 'SingleValuedDataElement', valueDataType: 'xs:string', value: 'Target' },
+      { elementId: 'Raw', objectType: 'SingleValuedDataElement', valueDataType: 'xs:base64Binary', value: 'SGFsbG8=' },
+    ]);
+  });
+});
+
+describe('Metadaten aus dem Teilmodell DppMetadata', () => {
+  const metaSm = (lastUpdate: string): Submodel => ({
+    id: 'urn:sm:meta',
+    submodelElements: [{ modelType: 'Property', idShort: 'lastUpdate', valueType: 'xs:string', value: lastUpdate }],
+  });
+
+  it('macht ein reines Datum zum UTC-Zeitstempel und lässt Zeitstempel stehen', () => {
+    expect(dppFromSubmodel(metaSm('2026-12-01')).lastUpdate).toBe('2026-12-01T00:00:00Z');
+    expect(dppFromSubmodel(metaSm('2026-12-01T08:15:00Z')).lastUpdate).toBe('2026-12-01T08:15:00Z');
   });
 });
 
@@ -121,5 +236,18 @@ describe('Pass zusammensetzen', () => {
     expect('urn:docs' in doc).toBe(false);
     expect('urn:other' in doc).toBe(false);
     expect(Object.keys(doc).at(-1)).toBe('urn:nameplate');
+  });
+
+  it('setzt die volle Form aus demselben Kopf und den Abschnitten unter elements zusammen', () => {
+    const doc = assemblePassport(meta(), [nameplate('2', 'neu'), nameplate('1', 'alt')], 'https://aas.example.org', 'full');
+    expect(Object.keys(doc)).toEqual([...Object.keys(passportHeader(meta())), 'elements']);
+    expect(doc.elements).toEqual([
+      {
+        elementId: 'urn:nameplate',
+        objectType: 'DataElementCollection',
+        dictionaryReference: 'urn:nameplate',
+        elements: [{ elementId: 'Name', objectType: 'SingleValuedDataElement', valueDataType: 'xs:string', value: 'neu' }],
+      },
+    ]);
   });
 });

@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { itemIdFromDppId, itemIdFromProductId } from '@axon-viewer/shared';
+import { itemIdFromDppId, itemIdFromProductId, type Representation } from '@axon-viewer/shared';
 import type { FetchImpl } from './axonClient';
 import { AXON_CONCURRENCY, DppError, mapLimit, passportForItem } from './dppService';
 import type { ConfigStore } from './store';
@@ -7,23 +7,23 @@ import type { ConfigStore } from './store';
 /**
  * DPP-API nach EN 18222:2026, die drei unbedingten Pflichtaufrufe aus Abschnitt 4.1 mit den REST-Pfaden
  * aus 8.2. Der Pass entsteht wie in der DPP-Ansicht der App aus Axon Core und der veröffentlichten
- * Konfiguration, in der kompakten Form von EN 18223.
+ * Konfiguration, kompakt (EN 18223, 5.2.2) oder voll (Anhang A). Die Texte der Doku nennen bewusst
+ * keine Abschnitte; die Fundstellen stehen hier im Code.
  */
 
-type StatusCode = 'ClientErrorBadRequest' | 'ClientErrorResourceNotFound' | 'ServerInternalError' | 'ServerNotImplemented' | 'ServerErrorBadGateway';
+type StatusCode = 'ClientErrorBadRequest' | 'ClientErrorResourceNotFound' | 'ServerInternalError' | 'ServerErrorBadGateway';
 
 const CODE_BY_STATUS: Record<number, StatusCode> = {
   400: 'ClientErrorBadRequest',
   404: 'ClientErrorResourceNotFound',
   500: 'ServerInternalError',
-  501: 'ServerNotImplemented',
   502: 'ServerErrorBadGateway',
 };
 
 /** Höchstzahl der Produktkennungen in ReadDPPIdsByProductIds; jede kostet Aufrufe an Axon Core. */
 export const MAX_PRODUCT_IDS = 100;
 
-/** Result-Objekt aus Abschnitt 7.2 */
+/** Result-Objekt aus EN 18222, 7.2 */
 function result(code: StatusCode, text: string) {
   return { messages: [{ messageType: 'Error', code, text, timestamp: new Date().toISOString() }] };
 }
@@ -45,9 +45,23 @@ function sameId(a: string, b: string): boolean {
   return !!a && n(a) === n(b);
 }
 
+/** Beschreibung der API auf der Swagger-Seite; nennt die Normen einmal, ohne Abschnitte. */
+export const API_DESCRIPTION = [
+  'Read access to the digital product passports (DPP) published by this Axon Viewer.',
+  'The API implements the mandatory read operations of EN 18222 and returns passports in the data format of EN 18223.',
+  "Each passport is assembled on request from the product's asset administration shell and the published viewer configuration.",
+  '',
+  '**Representations**',
+  '',
+  '- `compressed` (default): each data element appears under its identifier with its value only.',
+  '- `full`: each data element also states its type, its dictionary reference and its data type. Nested content is listed under `elements`, data types use XML Schema notation such as `xs:string`.',
+  '',
+  'Errors are returned as a result object with one or more messages.',
+].join('\n');
+
 const resultSchema = {
   type: 'object',
-  description: 'Result object (EN 18222, 7.2)',
+  description: 'Result object with one or more messages',
   properties: {
     messages: {
       type: 'array',
@@ -65,41 +79,70 @@ const resultSchema = {
   },
 };
 
+const HEADER_EXAMPLE = {
+  digitalProductPassportId: 'https://viewer.example.org/dpp?itemId=4711',
+  uniqueProductIdentifier: 'https://viewer.example.org/4711',
+  granularity: 'Item',
+  dppSchemaVersion: 'ENXXX:v1.0',
+  dppStatus: 'Active',
+  lastUpdated: '2026-12-01T00:00:00Z',
+  economicOperatorId: 'gxx:ppp456789',
+  contentSpecificationIds: ['https://admin-shell.io/idta/nameplate/3/0/Nameplate'],
+};
+
 const passportSchema = {
   type: 'object',
   additionalProperties: true,
   description:
-    'Digital product passport per EN 18223, compressed representation: the header attributes, then one object per content specification id holding the data of that content.',
+    'The passport header, followed by its content. In the compressed representation each content section is an object under its content specification identifier; in the full representation the sections are listed under `elements`.',
   properties: {
-    digitalProductPassportId: { type: 'string' },
-    uniqueProductIdentifier: { type: 'string' },
-    granularity: { type: 'string', enum: ['Model', 'Batch', 'Item', ''] },
+    digitalProductPassportId: { type: 'string', description: 'Identifier of the passport' },
+    uniqueProductIdentifier: { type: 'string', description: 'Identifier of the product' },
+    granularity: { type: 'string', enum: ['Model', 'Batch', 'Item', ''], description: 'Whether the passport covers a product model, a batch or a single item' },
     dppSchemaVersion: { type: 'string' },
     dppStatus: { type: 'string' },
-    lastUpdated: { type: 'string', description: 'UTC timestamp per ISO 8601-1' },
-    economicOperatorId: { type: 'string' },
-    facilityId: { type: 'string' },
-    contentSpecificationIds: { type: 'array', items: { type: 'string' } },
+    lastUpdated: { type: 'string', description: 'Time of the last change, UTC in ISO 8601' },
+    economicOperatorId: { type: 'string', description: 'Identifier of the economic operator responsible for the product' },
+    facilityId: { type: 'string', description: 'Identifier of the production facility, if given' },
+    contentSpecificationIds: { type: 'array', items: { type: 'string' }, description: 'Content sections the passport contains' },
+    elements: { type: 'array', items: { type: 'object', additionalProperties: true }, description: 'Content sections, full representation only' },
   },
-  example: {
-    digitalProductPassportId: 'https://viewer.example.org/dpp?itemId=4711',
-    uniqueProductIdentifier: 'https://viewer.example.org/4711',
-    granularity: 'Item',
-    dppSchemaVersion: 'ENXXX:v1.0',
-    dppStatus: 'Active',
-    lastUpdated: '2026-12-01T00:00:00Z',
-    economicOperatorId: 'gxx:ppp456789',
-    contentSpecificationIds: ['https://admin-shell.io/idta/nameplate/3/0/Nameplate'],
-    'https://admin-shell.io/idta/nameplate/3/0/Nameplate': { ManufacturerName: [{ value: 'Example Ltd.', language: 'en' }] },
+  // benannte Beispiele je Darstellung; @fastify/swagger macht daraus die examples der Antwort
+  'x-examples': {
+    compressed: {
+      summary: 'Compressed representation',
+      value: { ...HEADER_EXAMPLE, 'https://admin-shell.io/idta/nameplate/3/0/Nameplate': { ManufacturerName: [{ value: 'Example Ltd.', language: 'en' }] } },
+    },
+    full: {
+      summary: 'Full representation',
+      value: {
+        ...HEADER_EXAMPLE,
+        elements: [
+          {
+            elementId: 'https://admin-shell.io/idta/nameplate/3/0/Nameplate',
+            objectType: 'DataElementCollection',
+            dictionaryReference: 'https://admin-shell.io/idta/nameplate/3/0/Nameplate',
+            elements: [
+              {
+                elementId: 'ManufacturerName',
+                objectType: 'MultiLanguageDataElement',
+                dictionaryReference: '0173-1#02-AAO677#002',
+                valueDataType: 'xs:string',
+                value: [{ value: 'Example Ltd.', language: 'en' }],
+              },
+            ],
+          },
+        ],
+      },
+    },
   },
 };
 
 const errors = {
-  400: { ...resultSchema, description: 'ClientErrorBadRequest' },
-  404: { ...resultSchema, description: 'ClientErrorResourceNotFound: no passport for this identifier' },
-  500: { ...resultSchema, description: 'ServerInternalError, e.g. no AAS server configured' },
-  501: { ...resultSchema, description: 'ServerNotImplemented: representation=full is not supported' },
-  502: { ...resultSchema, description: 'ServerErrorBadGateway: the AAS server failed or did not answer in time' },
+  400: { ...resultSchema, description: 'The request is invalid, for example an unknown representation or a malformed body.' },
+  404: { ...resultSchema, description: 'No passport exists for this identifier.' },
+  500: { ...resultSchema, description: 'The service is not ready, for example because no AAS server is configured.' },
+  502: { ...resultSchema, description: 'The AAS server returned an error or did not respond in time.' },
 };
 
 const representationQuery = {
@@ -109,12 +152,12 @@ const representationQuery = {
       type: 'string',
       enum: ['compressed', 'full'],
       default: 'compressed',
-      description: 'compressed (EN 18223, 5.2) is supported; full returns 501',
+      description: '`compressed` returns values only, `full` adds type information to every data element.',
     },
   },
 };
 
-const TAGS = ['DPP Life Cycle API'];
+const TAGS = ['Digital product passports'];
 
 export interface DppApiOptions {
   store: ConfigStore;
@@ -135,61 +178,58 @@ export async function dppApi(app: FastifyInstance, { store, fetchImpl }: DppApiO
   const config = () => store.read().published;
 
   /** Pass eines Items bauen und prüfen, dass er zu der angefragten Kennung gehört. */
-  async function passportFor(req: FastifyRequest, itemId: string | null, matches: (meta: { passportId: string; productId: string }) => boolean) {
+  async function passportFor(
+    req: FastifyRequest<{ Querystring: { representation?: Representation } }>,
+    itemId: string | null,
+    matches: (meta: { passportId: string; productId: string }) => boolean,
+  ) {
     if (!itemId) throw new DppError(404, 'No digital product passport exists for this identifier.');
-    const p = await passportForItem(config(), itemId, originOf(req), fetchImpl, true);
+    const p = await passportForItem(config(), itemId, originOf(req), fetchImpl, req.query.representation ?? 'compressed');
     if (!matches(p.meta)) throw new DppError(404, 'No digital product passport exists for this identifier.');
     return p.document!;
   }
 
-  const notFull = (req: FastifyRequest<{ Querystring: { representation?: string } }>, reply: FastifyReply) =>
-    req.query.representation === 'full' ? fail(reply, 501, 'representation=full is not implemented; use compressed.') : null;
-
-  app.get<{ Params: { dppId: string }; Querystring: { representation?: string } }>(
+  app.get<{ Params: { dppId: string }; Querystring: { representation?: Representation } }>(
     '/v1/dpps/:dppId',
     {
       schema: {
         tags: TAGS,
         operationId: 'ReadDPPById',
-        summary: 'ReadDPPById',
-        description: 'EN 18222, 4.2: returns the passport for a known passport identifier.',
+        summary: 'Read passport by ID',
+        description: 'Returns the passport with the given passport identifier.',
         params: {
           type: 'object',
           required: ['dppId'],
-          properties: { dppId: { type: 'string', description: 'Digital product passport identifier, percent-encoded' } },
+          properties: { dppId: { type: 'string', description: 'Passport identifier, URL-encoded, e.g. `https%3A%2F%2Fviewer.example.org%2Fdpp%3FitemId%3D4711`' } },
         },
         querystring: representationQuery,
         response: { 200: { ...passportSchema, description: 'The passport' }, ...errors },
       },
     },
-    async (req, reply) => {
-      const stop = notFull(req, reply);
-      if (stop) return stop;
+    async (req) => {
       const { dppId } = req.params;
       return passportFor(req, itemIdFromDppId(dppId), (m) => sameId(m.passportId, dppId));
     },
   );
 
-  app.get<{ Params: { productId: string }; Querystring: { representation?: string } }>(
+  app.get<{ Params: { productId: string }; Querystring: { representation?: Representation } }>(
     '/v1/dppsByProductId/:productId',
     {
       schema: {
         tags: TAGS,
         operationId: 'ReadDPPByProductId',
-        summary: 'ReadDPPByProductId',
-        description: 'EN 18222, 4.3: returns the current passport, latest version, for a unique product identifier (EN 18219).',
+        summary: 'Read passport by product identifier',
+        description: 'Returns the current version of the passport for a unique product identifier.',
         params: {
           type: 'object',
           required: ['productId'],
-          properties: { productId: { type: 'string', description: 'Unique product identifier, percent-encoded' } },
+          properties: { productId: { type: 'string', description: 'Unique product identifier, URL-encoded, e.g. `https%3A%2F%2Fviewer.example.org%2F4711`' } },
         },
         querystring: representationQuery,
-        response: { 200: { ...passportSchema, description: 'The latest version of the passport' }, ...errors },
+        response: { 200: { ...passportSchema, description: 'The current version of the passport' }, ...errors },
       },
     },
-    async (req, reply) => {
-      const stop = notFull(req, reply);
-      if (stop) return stop;
+    async (req) => {
       const { productId } = req.params;
       return passportFor(req, itemIdFromProductId(productId), (m) => sameId(m.productId, productId));
     },
@@ -201,17 +241,18 @@ export async function dppApi(app: FastifyInstance, { store, fetchImpl }: DppApiO
       schema: {
         tags: TAGS,
         operationId: 'ReadDPPIdsByProductIds',
-        summary: 'ReadDPPIdsByProductIds',
-        description: `EN 18222, 4.5: resolves a set of unique product identifiers to the identifiers of their passports. Identifiers without a passport are left out. At most ${MAX_PRODUCT_IDS} identifiers per request.`,
+        summary: 'Resolve product identifiers to passport IDs',
+        description: `Looks up the passports for a list of unique product identifiers and returns their passport identifiers. Identifiers without a passport are skipped. Up to ${MAX_PRODUCT_IDS} identifiers per request.`,
         body: {
           type: 'array',
           minItems: 1,
           maxItems: MAX_PRODUCT_IDS,
           items: { type: 'string', minLength: 1 },
-          description: 'Unique product identifiers',
+          description: 'Unique product identifiers, not encoded',
+          examples: [['https://viewer.example.org/4711', 'https://viewer.example.org/4712']],
         },
         response: {
-          200: { description: 'Passport identifiers of all matches', type: 'array', items: { type: 'string' } },
+          200: { description: 'Passport identifiers of all products that have one', type: 'array', items: { type: 'string' } },
           400: errors[400],
           500: errors[500],
           502: errors[502],
@@ -226,7 +267,7 @@ export async function dppApi(app: FastifyInstance, { store, fetchImpl }: DppApiO
         const itemId = itemIdFromProductId(productId);
         if (!itemId) return null;
         try {
-          const { meta } = await passportForItem(cfg, itemId, origin, fetchImpl, false);
+          const { meta } = await passportForItem(cfg, itemId, origin, fetchImpl, null);
           return sameId(meta.productId, productId) && meta.passportId ? meta.passportId : null;
         } catch (e) {
           if (e instanceof DppError && e.status === 404) return null;

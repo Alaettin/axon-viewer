@@ -93,6 +93,9 @@ function field(list: SubmodelElement[], idShort: string): SubmodelElement | unde
 
 const text = (el: SubmodelElement | undefined) => (el && el.modelType === 'Property' && typeof el.value === 'string' ? el.value.trim() : '');
 
+/** Reines Datum aus dem Teilmodell wird zum UTC-Zeitstempel; alles andere bleibt, wie es eingetragen ist. */
+const timestamp = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? lastUpdateOf(s) : s);
+
 /** Aus dem Teilmodell DppMetadata; fehlende Angaben bleiben leer. */
 export function dppFromSubmodel(sm: Submodel): DppMeta {
   const list = sm.submodelElements ?? [];
@@ -105,7 +108,7 @@ export function dppFromSubmodel(sm: Submodel): DppMeta {
     granularity: GRANULARITIES.find((g) => g.toLowerCase() === gran.toLowerCase()) ?? '',
     schemaVersion: text(field(list, 'dppSchemaVersion')),
     status: text(field(list, 'dppStatus')),
-    lastUpdate: text(field(list, 'lastUpdate')),
+    lastUpdate: timestamp(text(field(list, 'lastUpdate'))),
     operatorId: text(field(list, 'economicOperatorId')),
     facilityId: text(field(list, 'facilityId')),
     contentIds,

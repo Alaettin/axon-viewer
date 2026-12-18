@@ -1,4 +1,5 @@
 import { en as vuetifyEn } from 'vuetify/locale';
+import { POC_BANNER_DEFAULT_TEXT } from '@axon-viewer/shared';
 import type de from './de';
 
 const en: typeof de = {
@@ -176,7 +177,7 @@ const en: typeof de = {
     copy: 'Copy {label}',
   },
   poc: {
-    text: 'Proof of concept: for internal use only',
+    text: POC_BANNER_DEFAULT_TEXT.en,
   },
   backoffice: {
     title: 'Backoffice',

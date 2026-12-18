@@ -200,7 +200,13 @@ export function defaultSectionHead(): z.infer<typeof sectionHeadSchema> {
   return { eyebrow: { en: '', de: '' }, title: { en: '', de: '' } };
 }
 
-/** Hinweisleiste ganz oben auf jeder Seite; leerer Text heißt Standardtext („Proof of Concept: nur für den internen Gebrauch“). */
+/** Standardtext der Hinweisleiste, solange im Backoffice keiner eingetragen ist; gilt im Viewer und auf der Swagger-Seite. */
+export const POC_BANNER_DEFAULT_TEXT = {
+  de: 'Proof of Concept: nur für den internen Gebrauch',
+  en: 'Proof of concept: for internal use only',
+} as const;
+
+/** Hinweisleiste ganz oben auf jeder Seite; leerer Text heißt Standardtext (POC_BANNER_DEFAULT_TEXT). */
 export const pocBannerSchema = z.object({ enabled: z.boolean(), text: i18nTextSchema });
 
 export function defaultPocBanner(): z.infer<typeof pocBannerSchema> {

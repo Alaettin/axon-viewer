@@ -222,7 +222,20 @@ const tel = (p: string) => `tel:${p.replace(/[^\d+]/g, '')}`;
   }
   .vf__top {
     grid-template-columns: 1fr;
-    gap: 24px;
+    gap: 28px;
+    text-align: center;
+  }
+  .vf__company {
+    align-items: center;
+  }
+  .vf__social,
+  .vf__legal {
+    justify-content: center;
+  }
+  .vf__bottom {
+    flex-direction: column;
+    gap: 14px;
+    text-align: center;
   }
   .vf__powered {
     margin-left: 0;

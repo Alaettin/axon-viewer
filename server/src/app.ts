@@ -9,7 +9,8 @@ import fastifySwagger from '@fastify/swagger';
 import fastifySwaggerUi from '@fastify/swagger-ui';
 import { customPresetSchema, isBuiltinPreset, presetInputSchema, publishProblems, viewerConfigSchema, type ConfigDocument } from '@axon-viewer/shared';
 import type { FetchImpl } from './axonClient';
-import { dppApi } from './dppApi';
+import { API_DESCRIPTION, dppApi } from './dppApi';
+import { swaggerUiOptions } from './swaggerTheme';
 import { createFontCatalog, googleFontSource, type FontSource } from './fonts';
 import type { Env } from './env';
 import { ConfigStore } from './store';
@@ -62,11 +63,11 @@ export async function buildApp({ env, logger = false, fontSource = googleFontSou
   // OpenAPI nur für die DPP-API (EN 18222); Routen ohne Tag, also /api/*, bleiben draußen
   await app.register(fastifySwagger, {
     openapi: {
-      info: { title: 'DPP API (EN 18222)', version: '1.0.0', description: 'Mandatory read methods of EN 18222:2026, clause 4.1. Passports are composed from the AAS server and the published configuration, in the compressed representation of EN 18223.' },
+      info: { title: 'Digital Product Passport API', version: '1.0.0', description: API_DESCRIPTION },
     },
     hideUntagged: true,
   });
-  await app.register(fastifySwaggerUi, { routePrefix: '/swagger' });
+  await app.register(fastifySwaggerUi, swaggerUiOptions());
   await app.register(dppApi, { store, fetchImpl });
 
   const requireAdmin = async (req: FastifyRequest, reply: FastifyReply) => {

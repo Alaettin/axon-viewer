@@ -251,6 +251,38 @@ test('Hinweisleiste „Proof of Concept“ ganz oben auf jeder Seite, im Backoff
   await atTop();
 });
 
+test('Swagger-Seite: AXON-Logo und Rückweg zum Viewer statt Fastify, Hinweisleiste wie im Viewer', async ({ page }) => {
+  const banner = page.locator('[data-test=poc-banner]');
+  await page.goto('/swagger/');
+  await expect(page.locator('.swagger-ui .info .title')).toContainText('Digital Product Passport API');
+  await expect(banner).toHaveText('Proof of Concept: nur für den internen Gebrauch');
+  expect((await banner.boundingBox())!.y).toBe(0);
+  const logo = page.locator('.swagger-ui .topbar a.link');
+  await expect(logo.locator('img')).toHaveAttribute('src', /^data:image\/svg\+xml/);
+  await expect(logo).toHaveAttribute('href', '/');
+  await expect(page.getByText(/fastify/i)).toHaveCount(0);
+  await expect(page.locator('.swagger-ui .topbar .dark-mode-toggle')).toBeHidden();
+  // lesbar auf der hellen Kopfleiste, nicht im Weiß der Swagger-Vorgabe
+  const back = page.getByRole('link', { name: 'Back to the viewer' });
+  await expect(back).toHaveCSS('color', 'rgb(27, 29, 38)');
+  await back.click();
+  await expect(page).toHaveURL(/:\d+\/$/);
+
+  // ausgeschaltet: Swagger-Seite ohne Leiste
+  await login(page);
+  await page.goto('/backoffice/betrieb');
+  const card = page.locator('[data-test=poc-banner-settings]');
+  await card.getByRole('switch').click();
+  await save(page);
+  await page.goto('/swagger/');
+  await expect(page.getByRole('link', { name: 'Back to the viewer' })).toBeVisible();
+  await expect(page.locator('.swagger-ui .info .title')).toBeVisible();
+  await expect(banner).toHaveCount(0);
+  await page.goto('/backoffice/betrieb');
+  await card.getByRole('switch').click();
+  await save(page);
+});
+
 test('mobil immer Liste ohne Umschalter, auch bei Vorgabe Kacheln', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/ansichten');
@@ -581,6 +613,30 @@ test('Rechtliches: gleiche Adresse für beide Sprachen oder je Sprache eine eige
   await save(page);
   expect(await liveConfig(page)).not.toContain('https://example.com/en/imprint');
   await expect(page.locator('[data-test=legal-link]').nth(before)).toContainText('https://example.com/impressum');
+});
+
+test('Fußzeile mobil: Firma, Rechtliches und Powered by stehen mittig, am Desktop links', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/${ITEM}`);
+  const footer = page.locator('[data-test=footer]');
+  await expect(footer).toContainText('Muster Antriebe GmbH');
+  // Mitte des sichtbaren Inhalts, nicht der Box: ein Block über die volle Breite hätte sonst immer die Seitenmitte
+  const center = (selector: string) =>
+    footer
+      .locator(selector)
+      .first()
+      .evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const b = range.getBoundingClientRect();
+        return b.x + b.width / 2;
+      });
+  const middle = await center('.vf__inner');
+  for (const selector of ['.vf__name', '.vf__legal', '.vf__powered']) {
+    expect(Math.abs((await center(selector)) - middle), selector).toBeLessThan(2);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await center('.vf__name')).toBeLessThan(400);
 });
 
 test('eigene Vorlage speichern, anwenden und löschen; mitgelieferte sind gesperrt', async ({ page }) => {

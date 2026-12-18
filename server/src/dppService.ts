@@ -10,6 +10,7 @@ import {
   semanticIdOf,
   submodelName,
   type DppMeta,
+  type Representation,
   type Submodel,
   type ViewerConfig,
 } from '@axon-viewer/shared';
@@ -44,7 +45,7 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) =>
 
 export interface Passport {
   meta: DppMeta;
-  /** nur bei withContent: der vollständige Pass in der kompakten Form */
+  /** nur mit Darstellung: der vollständige Pass in dieser Form */
   document?: Record<string, unknown>;
 }
 
@@ -57,7 +58,8 @@ export async function passportForItem(
   itemId: string,
   origin: string,
   fetchImpl: FetchImpl,
-  withContent: boolean,
+  /** null: nur die Metadaten, ohne Inhalte zu laden */
+  representation: Representation | null,
 ): Promise<Passport> {
   if (!config?.server.baseUrl.trim()) throw new DppError(500, 'No AAS server is configured.');
   const idDomain = resolveIdDomain(config.server.idDomain, origin);
@@ -78,7 +80,7 @@ export async function passportForItem(
     } else {
       meta = dppFromConfig(config.dpp, shell, itemId, idDomain);
     }
-    if (!withContent) return { meta };
+    if (!representation) return { meta };
 
     // Inhalte laut referredSemanticId; Referenzen ohne sie werden geladen und nach ihrer semanticId gefiltert
     const wanted = refs.filter((r) => !isDppMetadataHint(r) && (r.semanticId ? inContent(r.semanticId, meta.contentIds) : true));
@@ -87,7 +89,7 @@ export async function passportForItem(
       axon.submodel(r.id).catch((e: unknown) => (e instanceof AxonError && e.kind === 'notFound' ? null : Promise.reject(e))),
     );
     const content = loaded.filter((sm): sm is Submodel => !!sm && inContent(semanticIdOf(sm), meta.contentIds));
-    return { meta, document: assemblePassport(meta, content, axon.baseUrl) };
+    return { meta, document: assemblePassport(meta, content, axon.baseUrl, representation) };
   } catch (e) {
     if (e instanceof AxonError) throw new DppError(e.kind === 'notFound' ? 404 : 502, e.kind === 'notFound' ? 'No digital product passport exists for this product.' : e.message);
     throw e;
