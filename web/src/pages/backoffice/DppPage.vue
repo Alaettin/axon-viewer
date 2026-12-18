@@ -3,11 +3,11 @@
  * Backoffice „DPP“: woher die Metadaten des Passes kommen (Teilmodell des Assets oder hier für alle Assets),
  * die Angaben selbst und welche Teilmodelle zum Pass gehören (contentSpecificationIds).
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { mdiClose } from '@mdi/js';
 import { DPP_SEMANTIC_ID, DPP_SOURCES, KNOWN_DPP_CONTENT, resolveIdDomain } from '@axon-viewer/shared';
 import BoPageHead from '../../components/backoffice/BoPageHead.vue';
+import EntryRow from '../../components/backoffice/EntryRow.vue';
 import AvButton from '../../components/ds/AvButton.vue';
 import AvInput from '../../components/ds/AvInput.vue';
 import { useAdminStore } from '../../di/inject';
@@ -20,15 +20,11 @@ const draft = computed(() => admin.draft.value!);
 const dpp = computed(() => draft.value.dpp);
 const here = computed(() => dpp.value.source === 'backoffice');
 
-/* Beispielwerte für die automatischen Angaben: Test-Asset, sonst das Beispiel-Asset */
+/* Beispielwerte für die automatischen Angaben: immer das Beispielprodukt */
 const preview = usePreviewAsset();
-onMounted(() => {
-  if (draft.value.server.testItemId.trim()) void preview.useSource('test');
-});
 const example = computed(() => {
-  if (!preview.itemId.value) return null;
   const origin = typeof location === 'undefined' ? '' : location.origin;
-  return dppFromConfig(dpp.value, preview.shell.value, preview.itemId.value, resolveIdDomain(draft.value.server.idDomain, origin));
+  return dppFromConfig(dpp.value, preview.shell, preview.itemId, resolveIdDomain(draft.value.server.idDomain, origin));
 });
 const autoFields = computed(() => {
   const e = example.value;
@@ -47,16 +43,24 @@ function toggle(id: string, on: boolean) {
   if (!on) dpp.value.contentSpecificationIds = list.filter((x) => x !== id);
 }
 const newId = ref('');
+const MAX_IDS = 50;
+const idError = computed(() => {
+  const id = newId.value.trim();
+  if (!id) return null;
+  if (dpp.value.contentSpecificationIds.includes(id) || KNOWN_DPP_CONTENT.some((s) => s.id === id)) return t('backoffice.dpp.idTaken');
+  if (dpp.value.contentSpecificationIds.length >= MAX_IDS) return t('backoffice.dpp.idFull', { n: MAX_IDS });
+  return null;
+});
 function addCustom() {
   const id = newId.value.trim();
-  if (!id || dpp.value.contentSpecificationIds.includes(id) || dpp.value.contentSpecificationIds.length >= 50) return;
+  if (!id || idError.value) return;
   dpp.value.contentSpecificationIds.push(id);
   newId.value = '';
 }
 </script>
 
 <template>
-  <BoPageHead :eyebrow="t('backoffice.dpp.eyebrow')" :title="t('backoffice.dpp.title')" :sub="t('backoffice.dpp.lead')" />
+  <BoPageHead :title="t('backoffice.dpp.title')" :sub="t('backoffice.dpp.lead')" />
 
   <section class="bo-card dpp" data-test="dpp-source">
     <h2 class="bo-card__title">{{ t('backoffice.dpp.source') }}</h2>
@@ -115,22 +119,27 @@ function addCustom() {
     <p v-if="!here" class="fld__warn">{{ t('backoffice.dpp.contentFromSubmodel') }}</p>
     <fieldset class="content-set" :disabled="!here">
       <legend class="sr">{{ t('backoffice.dpp.content') }}</legend>
+      <form class="add-id" @submit.prevent="addCustom">
+        <label class="bo-field add-id__field">
+          <span class="bo-field__label">{{ t('backoffice.dpp.customId') }}</span>
+          <AvInput v-model="newId" class="mono" maxlength="500" :invalid="!!idError" :placeholder="t('backoffice.dpp.customIdHint')" data-test="dpp-content-custom" />
+          <span v-if="idError" class="bo-field__error">{{ idError }}</span>
+        </label>
+        <AvButton type="submit" size="sm" :disabled="!newId.trim() || !!idError">{{ t('backoffice.form.add') }}</AvButton>
+      </form>
       <label v-for="s in KNOWN_DPP_CONTENT" :key="s.id" class="check">
         <input type="checkbox" :checked="dpp.contentSpecificationIds.includes(s.id)" :data-test="`dpp-content-${s.id}`" @change="toggle(s.id, ($event.target as HTMLInputElement).checked)" />
         <span class="check__text">
           <span>{{ s.label }}</span>
-          <span class="mono check__id">{{ s.id }}</span>
+          <span class="bo-id">{{ s.id }}</span>
         </span>
       </label>
-      <div v-for="id in custom" :key="id" class="check is-custom">
-        <span class="mono check__id">{{ id }}</span>
-        <button type="button" class="icon-btn is-danger" :aria-label="t('backoffice.content.removeId', { id })" @click="toggle(id, false)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiClose" /></svg></button>
-      </div>
-      <form class="add-id" @submit.prevent="addCustom">
-        <input v-model="newId" class="av-input mono" maxlength="500" :placeholder="t('backoffice.content.customId')" :aria-label="t('backoffice.content.customId')" data-test="dpp-content-custom" />
-        <AvButton type="submit" size="sm" variant="outline" :disabled="!newId.trim()">{{ t('backoffice.content.add') }}</AvButton>
-      </form>
-      <span v-if="here && !dpp.contentSpecificationIds.length" class="note">{{ t('backoffice.dpp.noContent') }}</span>
+      <ul v-if="custom.length" class="bo-list">
+        <EntryRow v-for="id in custom" :key="id" :name="id" :editable="false" @remove="toggle(id, false)">
+          <span class="bo-id">{{ id }}</span>
+        </EntryRow>
+      </ul>
+      <span v-if="here && !dpp.contentSpecificationIds.length" class="bo-note">{{ t('backoffice.dpp.noContent') }}</span>
     </fieldset>
   </section>
 </template>
@@ -284,39 +293,20 @@ function addCustom() {
   color: #43454f;
   overflow-wrap: anywhere;
 }
-.check.is-custom {
-  align-items: center;
-  justify-content: space-between;
-  cursor: default;
-}
-.icon-btn {
-  all: unset;
-  cursor: pointer;
-  width: 36px;
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-}
-.icon-btn:hover {
-  background: #e3e4e7;
-}
-.icon-btn:focus-visible {
-  outline: 2px solid #1c5db3;
-}
-.icon-btn svg {
-  width: 20px;
-  height: 20px;
-  fill: #43454f;
-}
-.icon-btn.is-danger:hover svg {
-  fill: #c93c3c;
-}
 .add-id {
   display: flex;
   gap: 8px;
-  align-items: center;
+  align-items: flex-start;
+  padding: 14px;
+  border-radius: 8px;
+  background: #f6f7f8;
+  border: 1px solid #e3e4e7;
+}
+.add-id__field {
+  flex: 1;
+}
+.add-id :deep(.av-btn) {
+  margin-top: 25px;
 }
 .add-id .av-input {
   padding: 8px 10px;

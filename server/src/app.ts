@@ -26,6 +26,8 @@ const UPLOAD_TYPES: Record<string, string> = {
   'image/vnd.microsoft.icon': 'ico',
 };
 const MIME_BY_EXT: Record<string, string> = { svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', ico: 'image/x-icon' };
+/** Name einer abgelegten Datei: Feld, Zeit, Zufall, Endung */
+export const uploadNamePattern = (slot = '[A-Za-z]+') => new RegExp(String.raw`^${slot}-\d+-[0-9a-f]{8}\.(svg|png|jpg|webp|ico)$`);
 export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 const TOKEN_TTL = '12h';
 
@@ -105,19 +107,16 @@ export async function buildApp({ env, logger = false, fontSource = googleFontSou
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Ungültige Konfiguration', issues: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
       }
-      const current = store.read().draft;
-      // Dateien ändert nur der Upload-Weg, nie das Formular
-      const draft = {
-        ...parsed.data,
-        branding: {
-          ...parsed.data.branding,
-          logo: current.branding.logo,
-          logoDark: current.branding.logoDark,
-          favicon: current.branding.favicon,
-          banner: current.branding.banner,
-        },
-      };
-      return store.saveDraft(draft);
+      // Dateien nur aus der eigenen Ablage, je Feld mit passendem Namen
+      const bad = UPLOAD_SLOTS.filter((slot) => {
+        const name = parsed.data.branding[slot];
+        return name !== null && (!uploadNamePattern(slot).test(name) || !existsSync(join(store.uploadDir, name)));
+      });
+      if (bad.length) return reply.code(400).send({ error: 'Unbekannte Datei', issues: bad.map((s) => `branding.${s}: unbekannte Datei`) });
+      // Speichern heißt live: was nicht veröffentlicht werden kann, wird auch nicht gespeichert
+      const problems = publishProblems(parsed.data);
+      if (problems.length) return reply.code(422).send({ error: 'Nicht gespeichert', issues: problems });
+      return store.apply(parsed.data);
     });
 
     // Eigene Vorlagen: gleicher Name überschreibt, mitgelieferte bleiben unberührt
@@ -141,13 +140,6 @@ export async function buildApp({ env, logger = false, fontSource = googleFontSou
 
     admin.get('/api/admin/fonts', async () => fontCatalog());
 
-    admin.post('/api/admin/publish', async (_req, reply) => {
-      const doc = store.read();
-      const problems = publishProblems(doc.draft);
-      if (problems.length) return reply.code(422).send({ error: 'Nicht veröffentlicht', issues: problems });
-      return store.publish();
-    });
-
     admin.post<{ Params: { slot: string } }>('/api/admin/uploads/:slot', async (req, reply) => {
       const slot = req.params.slot as UploadSlot;
       if (!UPLOAD_SLOTS.includes(slot)) return reply.code(404).send({ error: 'Unbekanntes Feld' });
@@ -159,28 +151,15 @@ export async function buildApp({ env, logger = false, fontSource = googleFontSou
       if (file.file.truncated) return reply.code(413).send({ error: 'Datei größer als 2 MB' });
       const name = `${slot}-${Date.now()}-${randomBytes(4).toString('hex')}.${ext}`;
       writeFileSync(join(store.uploadDir, name), buffer);
-      const doc = store.read();
-      const old = doc.draft.branding[slot];
-      const saved = store.saveDraft({ ...doc.draft, branding: { ...doc.draft.branding, [slot]: name } });
-      if (old) store.removeUnreferencedUploads(saved, [old]);
-      return saved;
-    });
-
-    admin.delete<{ Params: { slot: string } }>('/api/admin/uploads/:slot', async (req, reply) => {
-      const slot = req.params.slot as UploadSlot;
-      if (!UPLOAD_SLOTS.includes(slot)) return reply.code(404).send({ error: 'Unbekanntes Feld' });
-      const doc = store.read();
-      const old = doc.draft.branding[slot];
-      const saved = store.saveDraft({ ...doc.draft, branding: { ...doc.draft.branding, [slot]: null } });
-      if (old) store.removeUnreferencedUploads(saved, [old]);
-      return saved;
+      // Nur ablegen: in die Konfiguration kommt die Datei erst mit dem Speichern
+      return { name };
     });
   });
 
   // Hochgeladene Bilder. SVG kann Skript enthalten, daher eine strenge CSP für direkte Aufrufe.
   app.get<{ Params: { name: string } }>('/api/uploads/:name', async (req, reply) => {
     const { name } = req.params;
-    if (!/^[A-Za-z]+-\d+-[0-9a-f]{8}\.(svg|png|jpg|webp|ico)$/.test(name)) return reply.code(404).send({ error: 'Nicht gefunden' });
+    if (!uploadNamePattern().test(name)) return reply.code(404).send({ error: 'Nicht gefunden' });
     const path = join(store.uploadDir, name);
     if (!existsSync(path)) return reply.code(404).send({ error: 'Nicht gefunden' });
     const ext = name.split('.').pop()!;

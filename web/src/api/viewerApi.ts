@@ -28,14 +28,14 @@ export interface FontInfo {
 export function createAdminApi(http: HttpClient) {
   return {
     getConfig: (signal?: AbortSignal) => http.get<ConfigDocument>('/api/admin/config', { signal }),
-    saveDraft: (cfg: ViewerConfig) => http.put<ConfigDocument>('/api/admin/config', cfg),
-    publish: () => http.post<ConfigDocument>('/api/admin/publish'),
+    /** Speichern heißt live */
+    save: (cfg: ViewerConfig) => http.put<ConfigDocument>('/api/admin/config', cfg),
+    /** Legt die Datei nur ab; in die Konfiguration kommt sie mit dem nächsten Speichern */
     upload: (slot: UploadSlot, file: File) => {
       const form = new FormData();
       form.append('file', file);
-      return http.post<ConfigDocument>(`/api/admin/uploads/${slot}`, form);
+      return http.post<{ name: string }>(`/api/admin/uploads/${slot}`, form);
     },
-    removeUpload: (slot: UploadSlot) => http.del<ConfigDocument>(`/api/admin/uploads/${slot}`),
     savePreset: (name: string, values: PresetValues) => http.post<ConfigDocument>('/api/admin/presets', { name, values }),
     deletePreset: (id: string) => http.del<ConfigDocument>(`/api/admin/presets/${encodeURIComponent(id)}`),
     fonts: (signal?: AbortSignal) => http.get<{ fonts: FontInfo[]; complete: boolean }>('/api/admin/fonts', { signal }),

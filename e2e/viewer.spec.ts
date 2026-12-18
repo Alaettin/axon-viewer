@@ -9,23 +9,30 @@ test.describe.configure({ mode: 'serial' });
 // E2E_MOCK=1: rc aus dem Fixture statt der echten Instanz (siehe rcMock.ts)
 if (process.env.E2E_MOCK === '1') test.beforeEach(({ context }) => mockRc(context));
 
-/** Speichert das Backoffice (400 ms verzögert), wartet auf die PUT-Antwort mit diesem Inhalt. */
-const savedWith = (page: Page, text: string) =>
-  page.waitForResponse((r) => r.url().endsWith('/api/admin/config') && r.request().method() === 'PUT' && r.ok() && r.request().postData()!.includes(text));
-
 async function login(page: Page) {
   await page.goto('/backoffice/login');
   await page.fill('#login-user', 'admin');
   await page.fill('#login-password', 'password');
   await page.getByRole('button', { name: 'Anmelden' }).click();
-  await expect(page).toHaveURL(/backoffice\/aas-server/);
+  await expect(page).toHaveURL(/backoffice\/verbindung/);
 }
 
-async function publish(page: Page) {
-  await expect(page.getByText('Entwurf', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Veröffentlichen' }).click();
-  await expect(page.getByText('Veröffentlicht', { exact: true })).toBeVisible();
+/** Speicherleiste: „Speichern“ macht alle offenen Änderungen live, danach verschwindet die Leiste. */
+async function save(page: Page) {
+  const bar = page.locator('[data-test=save-bar]');
+  await expect(bar).toBeVisible();
+  const put = page.waitForResponse((r) => r.url().endsWith('/api/admin/config') && r.request().method() === 'PUT');
+  await bar.locator('[data-test=save-now]').click();
+  expect((await put).ok()).toBe(true);
+  await expect(bar).toHaveCount(0);
 }
+
+/** Wechsel zwischen Backoffice-Seiten über das Menü (ohne Neuladen, offene Änderungen bleiben) */
+const go = (page: Page, label: string) =>
+  page.locator('.bo__nav .nav').filter({ has: page.locator('.nav__label').getByText(label, { exact: true }) }).click();
+
+/** Veröffentlichte Konfiguration, wie der Viewer sie lädt */
+const liveConfig = async (page: Page) => (await page.request.get('/api/config')).text();
 
 test('ohne Konfiguration zeigt der Viewer einen Hinweis statt eines Fehlers', async ({ page }) => {
   await page.goto(`/${ITEM}`);
@@ -41,7 +48,7 @@ test('Backoffice verlangt eine Anmeldung und weist ein falsches Passwort ab', as
   await expect(page.getByText('Benutzername oder Passwort falsch.')).toBeVisible();
 });
 
-test('AAS-Server einrichten, Verbindung prüfen, veröffentlichen', async ({ page }) => {
+test('Verbindung einrichten, prüfen, speichern', async ({ page }) => {
   await login(page);
   await page.fill('#srv-base', BASE_URL);
   await page.fill('#srv-domain', 'https://viewer-rc.test.dti.neoception.dev/at');
@@ -49,7 +56,7 @@ test('AAS-Server einrichten, Verbindung prüfen, veröffentlichen', async ({ pag
   await expect(page.locator('[data-test=id-rules]')).toContainText(`https://viewer-rc.test.dti.neoception.dev/at/aas?itemId=${ITEM}`);
   await page.getByRole('button', { name: 'Verbindung prüfen' }).click();
   await expect(page.locator('.step').nth(1)).toContainText('200', { timeout: 120_000 });
-  await publish(page);
+  await save(page);
 });
 
 test('Business-Ansicht zeigt Hersteller, Seriennummer und Dokumente', async ({ page }) => {
@@ -186,11 +193,9 @@ test('Überschrift über den Teilmodellen im Backoffice unter Kacheln änderbar'
   await page.goto('/backoffice/kacheln');
   const card = page.locator('[data-test=section-head]');
   await expect(card.locator('#section-title-en')).toHaveAttribute('placeholder', 'Produktinformationen');
-  let saved = savedWith(page, '"title":{"en":"","de":"Ihre Pumpe"}');
   await card.locator('#section-eyebrow-de').fill('Alles zum Gerät');
   await card.locator('#section-title-de').fill('Ihre Pumpe');
-  await saved;
-  await publish(page);
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.main__titles .eyebrow')).toHaveText('Alles zum Gerät');
   await expect(page.locator('.main__title')).toHaveText('Ihre Pumpe');
@@ -200,11 +205,9 @@ test('Überschrift über den Teilmodellen im Backoffice unter Kacheln änderbar'
   await page.getByRole('button', { name: 'DE', exact: true }).first().click();
   // leer: wieder der Standardtext
   await page.goto('/backoffice/kacheln');
-  saved = savedWith(page, '"title":{"en":"","de":""}');
   await card.locator('#section-eyebrow-de').fill('');
   await card.locator('#section-title-de').fill('');
-  await saved;
-  await publish(page);
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.main__titles .eyebrow')).toHaveText('Ihr Produkt im Detail');
   await expect(page.locator('.main__title')).toHaveText('Produktinformationen');
@@ -222,34 +225,28 @@ test('Hinweisleiste „Proof of Concept“ ganz oben auf jeder Seite, im Backoff
   await expect(page.locator('.hero__title')).toBeVisible();
   await atTop();
   await login(page);
-  await page.goto('/backoffice/ansichten');
+  await page.goto('/backoffice/betrieb');
   await atTop();
   const card = page.locator('[data-test=poc-banner-settings]');
   await expect(card.locator('#poc-banner-text-de')).toHaveAttribute('placeholder', 'Proof of Concept: nur für den internen Gebrauch');
   // eigener Text
-  let saved = savedWith(page, '"pocBanner":{"enabled":true,"text":{"en":"","de":"Nur für die Messe"}}');
   await card.locator('#poc-banner-text-de').fill('Nur für die Messe');
-  await saved;
-  await publish(page);
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(banner).toHaveText('Nur für die Messe');
   // ausschalten
-  await page.goto('/backoffice/ansichten');
-  saved = savedWith(page, '"pocBanner":{"enabled":false');
+  await page.goto('/backoffice/betrieb');
   await card.getByRole('switch').click();
-  await saved;
-  await publish(page);
+  await save(page);
   await expect(banner).toHaveCount(0);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__title')).toBeVisible();
   await expect(banner).toHaveCount(0);
   // zurück auf die Vorgabe
-  await page.goto('/backoffice/ansichten');
-  saved = savedWith(page, '"pocBanner":{"enabled":true,"text":{"en":"","de":""}}');
+  await page.goto('/backoffice/betrieb');
   await card.getByRole('switch').click();
   await card.locator('#poc-banner-text-de').fill('');
-  await saved;
-  await publish(page);
+  await save(page);
   await page.goto('/');
   await atTop();
 });
@@ -257,10 +254,8 @@ test('Hinweisleiste „Proof of Concept“ ganz oben auf jeder Seite, im Backoff
 test('mobil immer Liste ohne Umschalter, auch bei Vorgabe Kacheln', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/ansichten');
-  let saved = savedWith(page, '"default":"tiles"');
   await page.locator('[data-test=layout-default-tiles]').click();
-  await saved;
-  await publish(page);
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.stack')).toHaveAttribute('data-layout', 'tiles');
   await expect(page.locator('[data-test=layout-list]')).toBeVisible();
@@ -270,10 +265,8 @@ test('mobil immer Liste ohne Umschalter, auch bei Vorgabe Kacheln', async ({ pag
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator('.stack')).toHaveAttribute('data-layout', 'tiles');
   await page.goto('/backoffice/ansichten');
-  saved = savedWith(page, '"default":"list"');
   await page.locator('[data-test=layout-default-list]').click();
-  await saved;
-  await publish(page);
+  await save(page);
 });
 
 test('mobil: Bild oben, Banner unter dem Kopf, Kennzahlen darunter, kein seitlicher Überlauf', async ({ page }) => {
@@ -336,13 +329,11 @@ test('ohne Spezialkachel erscheinen alle Daten, kein Sprung in die Experten-Ansi
   expect(await page.evaluate(() => (window.scrollTo(500, window.scrollY), window.scrollX))).toBe(0);
 });
 
-test('Alle aufklappen und zuklappen: Liste in Business und DPP, im Bedarfsmodus lädt es nach', async ({ page }) => {
+test('Alle aufklappen und zuklappen: Liste und Kacheln, im Bedarfsmodus lädt es nach', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/ansichten');
-  let saved = savedWith(page, '"loading":"onDemand"');
   await page.locator('[data-test=loading-mode]').getByText('Beim Aufklappen', { exact: true }).click();
-  await saved;
-  await publish(page);
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__title')).toBeVisible();
   const all = page.locator('[data-test=expand-all]');
@@ -356,16 +347,22 @@ test('Alle aufklappen und zuklappen: Liste in Business und DPP, im Bedarfsmodus 
   await all.click();
   await expect(page.locator('[data-test=tile-toggle][aria-expanded=true]')).toHaveCount(0);
   await expect(all).toHaveAttribute('aria-label', 'Alle aufklappen');
-  // Kacheldarstellung: kein Knopf
+  // Kacheldarstellung: derselbe Knopf öffnet alle Kacheln, jede über die volle Breite
   await page.locator('[data-test=layout-tiles]').click();
-  await expect(all).toHaveCount(0);
+  await expect(page.locator('.stack')).toHaveAttribute('data-layout', 'tiles');
+  await expect(all).toHaveAttribute('aria-label', 'Alle aufklappen');
+  await all.click();
+  await expect(page.locator('[data-test=tile-toggle][aria-expanded=false]')).toHaveCount(0);
+  const full = (await page.locator('.stack').boundingBox())!.width;
+  expect((await units.boundingBox())!.width).toBeCloseTo(full, 0);
+  await expect(all).toHaveAttribute('aria-label', 'Alle zuklappen');
+  await all.click();
+  await expect(page.locator('[data-test=tile-toggle][aria-expanded=true]')).toHaveCount(0);
   await page.locator('[data-test=layout-list]').click();
   // zurück auf sofort laden
   await page.goto('/backoffice/ansichten');
-  saved = savedWith(page, '"loading":"eager"');
   await page.locator('[data-test=loading-mode]').getByText('Sofort', { exact: true }).click();
-  await saved;
-  await publish(page);
+  await save(page);
 });
 
 test('AXON-Logo: Kopfleiste und Fußzeile zeigen es ohne Rand, mindestens 27 und 24 px hoch', async ({ page }) => {
@@ -390,11 +387,11 @@ test('Experten-Ansicht zeigt Baum, Details und die echte Antwort der Instanz', a
 test('Experten-Ansicht abschalten entfernt Umschalter und Route', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/ansichten');
-  await page.getByRole('switch', { name: /AAS-Ansicht/ }).click();
-  await expect(page.getByRole('switch', { name: /Business-Ansicht/ })).toBeDisabled();
+  await page.locator('[data-test=view-expert]').click();
+  await expect(page.locator('[data-test=view-business]')).toBeDisabled();
   // Standardansicht kann keine abgeschaltete Ansicht sein
   await expect(page.locator('[data-test=default-view]').getByRole('radio', { name: 'AAS', exact: true })).toBeDisabled();
-  await publish(page);
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__serial-value')).toHaveText(ITEM);
   await expect(page.getByRole('link', { name: 'AAS', exact: true })).toHaveCount(0);
@@ -410,9 +407,80 @@ test('Branding-Farbe ändern und veröffentlichen wirkt im Viewer', async ({ pag
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await expect(page.locator('.chip.is-on')).toContainText('Eigene Gestaltung');
-  await publish(page);
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--av-primary'))).toBe('#8A2BE2');
+});
+
+test('Speicherleiste: erscheint mit der ersten Änderung, zählt über Seiten, Verwerfen setzt zurück', async ({ page }) => {
+  await login(page);
+  const bar = page.locator('[data-test=save-bar]');
+  const count = bar.locator('[data-test=save-count]');
+  const marked = page.locator('.bo__nav .nav').filter({ has: page.locator('[data-test=nav-changed]') });
+  const confirm = page.locator('[data-test=confirm]');
+  await go(page, 'Branding');
+  await expect(bar).toHaveCount(0);
+  await expect(marked).toHaveCount(0);
+  const live = await liveConfig(page);
+  const banner = page.getByRole('switch', { name: /Banner unter dem Kopfbereich/ });
+  const was = (await banner.getAttribute('aria-checked'))!;
+  await banner.click();
+  await expect(count).toHaveText('1');
+  await expect(bar).toContainText('ungespeicherte Änderung');
+  // zweite Änderung auf einer anderen Seite zählt weiter
+  await go(page, 'Symbole');
+  const form = page.locator('[data-test=icon-map] [data-test=entry-form]');
+  await form.locator('[data-test=icon-form-id]').fill('urn:test:leiste');
+  await form.locator('[data-test=entry-submit]').click();
+  await expect(count).toHaveText('2');
+  await expect(bar).toContainText('ungespeicherte Änderungen');
+  await expect(marked.locator('.nav__label')).toHaveText(['Branding', 'Symbole']);
+  // Leiste unten rechts, fest am Bildrand
+  const box = (await bar.boundingBox())!;
+  expect(box.x + box.width).toBeGreaterThan(1440 - 40);
+  expect(box.y + box.height).toBeGreaterThan(900 - 40);
+  expect(await liveConfig(page)).toBe(live);
+  // Verlassen des Backoffice fragt nach, „Bleiben“ behält alles
+  await page.locator('.bo__header a').first().click();
+  await expect(confirm).toContainText('Backoffice verlassen und Änderungen verwerfen?');
+  await confirm.getByRole('button', { name: 'Bleiben' }).click();
+  await expect(page).toHaveURL(/backoffice\/symbole$/);
+  await expect(count).toHaveText('2');
+  // Verwerfen setzt beide Seiten zurück
+  await bar.locator('[data-test=save-discard]').click();
+  await expect(confirm).toContainText('Die 2 ungespeicherten Änderungen gehen verloren.');
+  await confirm.getByRole('button', { name: 'Verwerfen' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(marked).toHaveCount(0);
+  await expect(page.locator('[data-test=icon-row]', { hasText: 'urn:test:leiste' })).toHaveCount(0);
+  await go(page, 'Branding');
+  await expect(banner).toHaveAttribute('aria-checked', was);
+  expect(await liveConfig(page)).toBe(live);
+
+  // Entfernen zählt als Änderung und wirkt erst mit Speichern
+  await go(page, 'Symbole');
+  await form.locator('[data-test=icon-form-id]').fill('urn:test:leiste');
+  await form.locator('[data-test=entry-submit]').click();
+  await save(page);
+  expect(await liveConfig(page)).toContain('urn:test:leiste');
+  await page.locator('[data-test=icon-row]', { hasText: 'urn:test:leiste' }).locator('[data-test=entry-remove]').click();
+  await expect(count).toHaveText('1');
+  expect(await liveConfig(page)).toContain('urn:test:leiste');
+  await save(page);
+  expect(await liveConfig(page)).not.toContain('urn:test:leiste');
+
+  // Logo: Hochladen und Entfernen ändern den Viewer erst beim Speichern
+  await go(page, 'Branding');
+  await page.setInputFiles('#up-logo', { name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>') });
+  await expect(count).toHaveText('1');
+  expect(await liveConfig(page)).not.toMatch(/"logo":"logo-/);
+  await save(page);
+  expect(await liveConfig(page)).toMatch(/"logo":"logo-\d+-[0-9a-f]{8}\.svg"/);
+  await page.locator('.upload', { hasText: 'Ersetzen' }).first().getByRole('button', { name: 'Entfernen' }).click();
+  await expect(count).toHaveText('1');
+  expect(await liveConfig(page)).toMatch(/"logo":"logo-/);
+  await save(page);
+  expect(await liveConfig(page)).toContain('"logo":null');
 });
 
 test('unbekannte Item-ID ergibt eine verständliche Meldung', async ({ page }) => {
@@ -422,7 +490,7 @@ test('unbekannte Item-ID ergibt eine verständliche Meldung', async ({ page }) =
   await expect(page).toHaveURL(/\/$/);
 });
 
-test('Kopfwerte und Kennzahl im Backoffice setzen: Entwurfsvorschau, dann veröffentlicht', async ({ page }) => {
+test('Kopfwerte und Kennzahl im Backoffice setzen: erst nach dem Speichern live', async ({ page }) => {
   await login(page);
   // alte Adresse „Inhalte“ führt auf „Kopf“
   await page.goto('/backoffice/inhalte');
@@ -431,18 +499,21 @@ test('Kopfwerte und Kennzahl im Backoffice setzen: Entwurfsvorschau, dann veröf
   await title.getByRole('button', { name: 'Fester Text' }).click();
   await page.fill('#slot-title-en', 'Demo pump');
   await page.fill('#slot-title-de', 'Demopumpe');
-  await page.locator('#kpi-src-0').selectOption('aas');
-  await page.fill('#kpi-0-prop', 'SerialNumber');
-  const saved = page.waitForResponse((r) => r.url().endsWith('/api/admin/config') && r.request().method() === 'PUT' && r.ok() && r.request().postData()!.includes('Serie'));
-  await page.fill('#kpi-label-0-de', 'Serie');
-  await saved;
-  // Entwurfsvorschau zeigt den Entwurf, ohne Vorschau gilt die veröffentlichte Fassung
-  await page.goto(`/${ITEM}?entwurf=1`);
-  await expect(page.locator('.hero__title')).toHaveText('Demopumpe');
-  await page.goto(`/${ITEM}`);
-  await expect(page.locator('.hero__title')).toHaveText('Base');
-  await page.goto('/backoffice/kopf');
-  await publish(page);
+  // erste Kennzahl bearbeiten: das Formular übernimmt sie, die Zeile ist markiert
+  const kpis = page.locator('[data-test=kpis]');
+  await kpis.locator('[data-test=kpi-row]').first().locator('[data-test=entry-edit]').click();
+  await expect(kpis.locator('[data-test=kpi-row]').first()).toHaveClass(/is-active/);
+  await page.locator('#kpi-src').selectOption('aas');
+  // Fundstelle fehlt: Übernehmen gesperrt
+  await expect(kpis.locator('[data-test=entry-submit]')).toBeDisabled();
+  await page.fill('#kpi-ref-prop', 'SerialNumber');
+  await page.fill('#kpi-label-de', 'Serie');
+  await kpis.locator('[data-test=entry-submit]').click();
+  await expect(kpis.locator('[data-test=kpi-row]').first()).toContainText('Serie');
+  // ungespeichert: der Viewer zeigt den alten Stand
+  expect(await liveConfig(page)).not.toContain('Demopumpe');
+  await save(page);
+  expect(await liveConfig(page)).toContain('Demopumpe');
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__title')).toHaveText('Demopumpe');
   await expect(page.locator('.kpi').first()).toContainText(ITEM);
@@ -453,12 +524,11 @@ test('Fußzeile einschalten und Banner ausschalten wirkt im Viewer', async ({ pa
   await login(page);
   await page.goto('/backoffice/fusszeile');
   await page.getByRole('switch', { name: /Fußzeile anzeigen/ }).click();
-  const saved = page.waitForResponse((r) => r.url().endsWith('/api/admin/config') && r.request().method() === 'PUT' && r.ok() && r.request().postData()!.includes('Muster Antriebe GmbH'));
   await page.locator('[data-test=footer-company]').fill('Muster Antriebe GmbH');
-  await saved;
-  await page.goto('/backoffice/branding');
+  // Seitenwechsel über das Menü: beide Änderungen gehen mit einem Speichern live
+  await go(page, 'Branding');
   await page.getByRole('switch', { name: /Banner unter dem Kopfbereich/ }).click();
-  await publish(page);
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('[data-test=footer]')).toContainText('Muster Antriebe GmbH');
   await expect(page.locator('[data-test=footer] [data-test=powered-by-axon]')).toContainText('Powered by');
@@ -472,19 +542,28 @@ test('Rechtliches: gleiche Adresse für beide Sprachen oder je Sprache eine eige
   await page.goto('/backoffice/fusszeile');
   const legal = page.locator('[data-test=legal-link]');
   const before = await legal.count();
-  await page.locator('.bo-card', { hasText: 'Rechtliches' }).getByRole('button', { name: 'Link hinzufügen' }).click();
-  const imprint = legal.nth(before);
-  await imprint.locator('input').nth(0).fill('Imprint');
-  await imprint.locator('input').nth(1).fill('Impressum');
-  await imprint.locator('[data-test=link-url]').fill('https://example.com/impressum');
+  const form = page.locator('[data-test=footer-links] [data-test=entry-form]');
+  // Vorgabe des Ziels: Rechtliches
+  await expect(page.locator('#link-target')).toHaveValue('legal');
+  await expect(form.locator('[data-test=entry-submit]')).toBeDisabled();
+  await page.fill('#link-form-en', 'Imprint');
+  await page.fill('#link-form-de', 'Impressum');
+  // ungültige Adresse: Hinweis am Feld, Hinzufügen gesperrt
+  await form.locator('[data-test=link-url]').fill('keine adresse');
+  await expect(form.locator('.bo-field__error')).toBeVisible();
+  await expect(form.locator('[data-test=entry-submit]')).toBeDisabled();
+  await form.locator('[data-test=link-url]').fill('https://example.com/impressum');
   // Umschalten übernimmt die gemeinsame Adresse in beide Sprachen
-  await imprint.locator('[data-test=link-per-language]').check();
-  await expect(imprint.locator('[data-test=link-url-de]')).toHaveValue('https://example.com/impressum');
-  await expect(imprint.locator('[data-test=link-url-en]')).toHaveValue('https://example.com/impressum');
-  const saved = savedWith(page, 'https://example.com/en/imprint');
-  await imprint.locator('[data-test=link-url-en]').fill('https://example.com/en/imprint');
-  await saved;
-  await publish(page);
+  await form.locator('[data-test=link-per-language]').check();
+  await expect(form.locator('[data-test=link-url-de]')).toHaveValue('https://example.com/impressum');
+  await expect(form.locator('[data-test=link-url-en]')).toHaveValue('https://example.com/impressum');
+  await form.locator('[data-test=link-url-en]').fill('https://example.com/en/imprint');
+  await form.locator('[data-test=entry-submit]').click();
+  // Eintrag steht in der Liste, das Formular ist wieder leer
+  await expect(legal).toHaveCount(before + 1);
+  await expect(legal.nth(before)).toContainText('Impressum');
+  await expect(page.locator('#link-form-de')).toHaveValue('');
+  await save(page);
 
   await page.goto(`/${ITEM}`);
   const footer = page.locator('[data-test=footer]');
@@ -494,11 +573,14 @@ test('Rechtliches: gleiche Adresse für beide Sprachen oder je Sprache eine eige
 
   // Zurück auf eine gemeinsame Adresse: die deutsche gilt dann für beide
   await page.goto('/backoffice/fusszeile');
-  const back = page.locator('[data-test=legal-link]').nth(before);
-  const shared = savedWith(page, '"urls":null');
-  await back.locator('[data-test=link-per-language]').uncheck();
-  await shared;
-  await expect(back.locator('[data-test=link-url]')).toHaveValue('https://example.com/impressum');
+  await page.locator('[data-test=legal-link]').nth(before).locator('[data-test=entry-edit]').click();
+  await expect(form.locator('[data-test=link-url-en]')).toHaveValue('https://example.com/en/imprint');
+  await form.locator('[data-test=link-per-language]').uncheck();
+  await expect(form.locator('[data-test=link-url]')).toHaveValue('https://example.com/impressum');
+  await form.locator('[data-test=entry-submit]').click();
+  await save(page);
+  expect(await liveConfig(page)).not.toContain('https://example.com/en/imprint');
+  await expect(page.locator('[data-test=legal-link]').nth(before)).toContainText('https://example.com/impressum');
 });
 
 test('eigene Vorlage speichern, anwenden und löschen; mitgelieferte sind gesperrt', async ({ page }) => {
@@ -508,7 +590,7 @@ test('eigene Vorlage speichern, anwenden und löschen; mitgelieferte sind gesper
   await expect(page.locator('[data-test=builtin-presets] .chip__del')).toHaveCount(0);
   await page.locator('[data-test=save-preset]').click();
   await page.fill('#preset-name', 'Testvorlage');
-  await page.getByRole('button', { name: 'Speichern' }).click();
+  await page.getByRole('button', { name: 'Sichern' }).click();
   const own = page.locator('[data-test=own-presets]');
   await expect(own.getByRole('button', { name: 'Testvorlage', exact: true })).toHaveAttribute('aria-pressed', 'true');
   // andere Vorlage anwenden, dann die eigene zurückholen
@@ -550,12 +632,10 @@ test('Backoffice hat einen Sprachumschalter', async ({ page }) => {
 test('Standardansicht Experte: /<ItemID> zeigt die Experten-Ansicht, Business bleibt erreichbar', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/ansichten');
-  const expert = page.getByRole('switch', { name: /AAS-Ansicht/ });
+  const expert = page.locator('[data-test=view-expert]');
   if ((await expert.getAttribute('aria-checked')) !== 'true') await expert.click();
-  const saved = savedWith(page, '"default":"expert"');
   await page.locator('[data-test=default-view]').getByRole('radio', { name: 'AAS', exact: true }).click();
-  await saved;
-  await publish(page);
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.tree .row').first()).toBeVisible();
   // Pfad bleibt /<ItemID> (die Experten-Ansicht ergänzt nur ?sm=)
@@ -565,10 +645,8 @@ test('Standardansicht Experte: /<ItemID> zeigt die Experten-Ansicht, Business bl
   await expect(page.locator('.hero__serial-value')).toHaveText(ITEM);
   // zurück auf Business als Standard
   await page.goto('/backoffice/ansichten');
-  const back = savedWith(page, '"default":"business"');
   await page.locator('[data-test=default-view]').getByRole('radio', { name: 'Business' }).click();
-  await back;
-  await publish(page);
+  await save(page);
 });
 
 /** Rahmen des Entwicklermodus über die Lasche am rechten Rand öffnen */
@@ -581,13 +659,11 @@ async function openDevPanel(page: Page) {
 test('Laden beim Aufklappen: erst nur Kopfquellen, der Rest beim Öffnen; Entwicklermodus zeigt die Aufrufe', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/ansichten');
-  const saved = savedWith(page, '"loading":"onDemand"');
   await page.locator('[data-test=loading-mode]').getByText('Beim Aufklappen', { exact: true }).click();
-  await saved;
-  const dev = savedWith(page, '"developer":{"enabled":true}');
+  await go(page, 'Betrieb');
   await page.locator('[data-test=developer]').getByRole('switch').click();
-  await dev;
-  await publish(page);
+  await expect(page.locator('[data-test=save-count]')).toHaveText('2');
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.np')).toHaveAttribute('data-state', 'ready');
   // geschlossen: nur die Lasche am rechten Rand, der Rahmen liegt außerhalb des Bildes
@@ -635,19 +711,16 @@ test('Laden beim Aufklappen: erst nur Kopfquellen, der Rest beim Öffnen; Entwic
   await expect(calls.filter({ hasText: 'Kachel aufgeklappt' })).toHaveCount(1);
   // zurück auf sofort laden, Entwicklermodus aus: kein Rahmen mehr
   await page.goto('/backoffice/ansichten');
-  const back = savedWith(page, '"loading":"eager"');
   await page.locator('[data-test=loading-mode]').getByText('Sofort', { exact: true }).click();
-  await back;
-  const off = savedWith(page, '"developer":{"enabled":false}');
+  await go(page, 'Betrieb');
   await page.locator('[data-test=developer]').getByRole('switch').click();
-  await off;
-  await publish(page);
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__title')).toBeVisible();
   await expect(page.locator('[data-test=dev-toggle]')).toHaveCount(0);
 });
 
-test('Kopf: Vorschau mit Beispiel und Test-Asset folgt dem Entwurf, Variante wirkt im Viewer', async ({ page }) => {
+test('Kopf: Vorschau mit dem Beispielprodukt folgt den Eingaben, Variante wirkt im Viewer', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/kopf');
   const card = page.locator('[data-test=header-preview-card]');
@@ -657,19 +730,16 @@ test('Kopf: Vorschau mit Beispiel und Test-Asset folgt dem Entwurf, Variante wir
   // ID-Link ist die Asset-ID des Beispiels, nicht seine Produkt-URI (example.com/produkte/mu-400)
   await expect(preview.locator('[data-test=id-link] a')).toHaveText('example.com/MW-4711-0815');
   await expect(preview.locator('[data-test=id-link] a')).toHaveAttribute('href', 'https://example.com/MW-4711-0815');
-  await card.locator('[data-test=preview-test]').click();
-  await expect(card.locator('[data-test=preview-note]')).toContainText(ITEM);
-  await expect(preview.locator('.hero__serial-value')).toHaveText(ITEM);
-  await expect(preview.locator('.hero__line')).toContainText('VoltaNova GmbH');
+  // nur Beispieldaten, keine Wahl eines echten Assets
+  await expect(card.locator('[data-test=preview-note]')).toHaveText('Beispieldaten eines fiktiven Produkts.');
+  await expect(card.locator('[data-test=preview-test]')).toHaveCount(0);
   await page.fill('#slot-title-de', 'Vorschaupumpe');
   await expect(preview.locator('.hero__title')).toHaveText('Vorschaupumpe');
   await page.getByRole('button', { name: 'Mobil' }).first().click();
   await expect(preview.locator('.mkpi').first()).toBeVisible();
-  const saved = savedWith(page, '"variant":"band"');
   await page.locator('[data-test=variant-header-band]').click();
-  await saved;
   await expect(preview.locator('.ph[data-variant]')).toHaveAttribute('data-variant', 'band');
-  await publish(page);
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.ph[data-variant=band]')).toBeVisible();
   await expect(page.locator('.hero__title')).toHaveText('Vorschaupumpe');
@@ -680,11 +750,9 @@ test('Kacheln: Variante je Spezialkachel im Backoffice wählen, Viewer zeigt sie
   await page.goto('/backoffice/kacheln');
   const card = page.locator('[data-test=tiles-handover]');
   await expect(page.locator('[data-testid=tile-preview-handover] [data-variant=grouped]')).toBeVisible();
-  const saved = savedWith(page, '"handover":"library"');
   await card.locator('[data-test=variant-handover-library]').click();
-  await saved;
   await expect(page.locator('[data-testid=tile-preview-handover] [data-variant=library]')).toBeVisible();
-  await publish(page);
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('#dokumente')).toHaveAttribute('data-variant', 'library');
   await expect(page.locator('#dokumente [data-test=document]')).toHaveCount(2);
@@ -693,10 +761,8 @@ test('Kacheln: Variante je Spezialkachel im Backoffice wählen, Viewer zeigt sie
 test('Kachel- und Listenansicht: Vorgabe aus dem Backoffice, Umschalter, Kachel öffnet über volle Breite', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/ansichten');
-  const saved = savedWith(page, '"default":"tiles"');
   await page.locator('[data-test=layout-default-tiles]').click();
-  await saved;
-  await publish(page);
+  await save(page);
   await page.goto(`/${ITEM}`);
   const stack = page.locator('.stack');
   await expect(stack).toHaveAttribute('data-layout', 'tiles');
@@ -714,34 +780,54 @@ test('Kachel- und Listenansicht: Vorgabe aus dem Backoffice, Umschalter, Kachel 
   await expect(page.locator('.stack')).toHaveAttribute('data-layout', 'list');
   // nur eine Darstellung angeboten: kein Umschalter
   await page.goto('/backoffice/ansichten');
-  const one = savedWith(page, '"tiles":false');
-  await page.locator('[data-test=layouts]').getByRole('switch', { name: /Kacheln/ }).click();
-  await one;
-  await publish(page);
+  await page.locator('[data-test=layouts]').getByRole('switch').first().click();
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.stack')).toHaveAttribute('data-layout', 'list');
   await expect(page.locator('[data-test=layout-tiles]')).toHaveCount(0);
   await page.goto('/backoffice/ansichten');
-  const both = savedWith(page, '"tiles":true');
-  await page.locator('[data-test=layouts]').getByRole('switch', { name: /Kacheln/ }).click();
-  await both;
+  await page.locator('[data-test=layouts]').getByRole('switch').first().click();
   // Abschalten der Kacheln hat die Vorgabe auf Liste gesetzt; sie bleibt es nach dem Wiedereinschalten
   await expect(page.locator('[data-test=layout-default-list]')).toHaveAttribute('aria-checked', 'true');
-  await publish(page);
+  await save(page);
 });
 
-test('Symbol einer semanticId zuordnen: Kachel zeigt es', async ({ page }) => {
+test('Symbol einer semanticId zuordnen: Formular oben, Liste darunter, Kachel zeigt es', async ({ page }) => {
+  const UNITS = 'https://neoception.com/test/us11381/sm/Units/semantic';
   await login(page);
   await page.goto('/backoffice/symbole');
-  await page.locator('[data-test=icon-add]').click();
-  const row = page.locator('[data-test=icon-row]').last();
-  await row.getByRole('combobox', { name: 'semanticId' }).fill('https://neoception.com/test/us11381/sm/Units/semantic');
-  // eine neue Zeile öffnet das Auswahlraster gleich mit
-  const factory = await row.locator('[data-icon=factory] path').getAttribute('d');
-  const saved = savedWith(page, '"icon":"factory"');
-  await row.locator('[data-icon=factory]').click();
-  await saved;
-  await publish(page);
+  const card = page.locator('[data-test=icon-map]');
+  const form = card.locator('[data-test=entry-form]');
+  const id = form.locator('[data-test=icon-form-id]');
+  const submit = form.locator('[data-test=entry-submit]');
+  const rows = card.locator('[data-test=icon-row]');
+  const before = await rows.count();
+  // leer: Hinzufügen gesperrt
+  await expect(submit).toBeDisabled();
+  await id.fill(UNITS);
+  await form.locator('[data-icon=tune]').click();
+  await submit.click();
+  // Eintrag unten in der Liste, Formular wieder leer
+  await expect(rows).toHaveCount(before + 1);
+  await expect(rows.last()).toContainText(UNITS);
+  await expect(id).toHaveValue('');
+  // doppelt: Hinweis am Feld, Hinzufügen gesperrt
+  await id.fill(UNITS);
+  await expect(form.locator('[data-test=icon-form-error]')).toHaveText('Diese semanticId hat schon ein Symbol.');
+  await expect(submit).toBeDisabled();
+  await id.fill('');
+  // Bearbeiten lädt den Eintrag ins Formular, Übernehmen ändert die Zeile
+  await rows.last().locator('[data-test=entry-edit]').click();
+  await expect(id).toHaveValue(UNITS);
+  await expect(form.locator('[data-test=icon-form-error]')).toHaveCount(0);
+  const factory = await form.locator('[data-icon=factory] path').getAttribute('d');
+  await form.locator('[data-icon=factory]').click();
+  await expect(submit).toHaveText('Übernehmen');
+  await submit.click();
+  await expect(rows).toHaveCount(before + 1);
+  await expect(rows.last().locator('path').first()).toHaveAttribute('d', factory!);
+  await expect(page.locator('[data-test=save-count]')).toHaveText('1');
+  await save(page);
   await page.goto(`/${ITEM}`);
   const units = page.locator('[data-test=submodel-tile][data-submodel=US11381_Units]');
   await expect(units.locator('.ts__icon path').first()).toHaveAttribute('d', factory!);
@@ -749,35 +835,56 @@ test('Symbol einer semanticId zuordnen: Kachel zeigt es', async ({ page }) => {
 
 test('„Powered by AXON“ in den Einstellungen ausblenden', async ({ page }) => {
   await login(page);
-  await page.goto('/backoffice/branding');
-  const saved = savedWith(page, '"poweredBy":false');
-  await page.locator('[data-test=powered-by-card]').getByRole('switch').click();
-  await saved;
-  await publish(page);
+  await page.goto('/backoffice/fusszeile');
+  await page.locator('[data-test=powered-by]').click();
+  await save(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__title')).toBeVisible();
   await expect(page.locator('[data-test=powered-by-axon]')).toHaveCount(0);
 });
 
-test('Backoffice-Menü in Gruppen, ohne Überschrift „Viewer“; DPP hat eine eigene Seite', async ({ page }) => {
+test('Backoffice-Menü: Gruppentitel klein und grau, Menüpunkte mit Symbol; Produktpass hat eine eigene Seite', async ({ page }) => {
   await login(page);
   const nav = page.locator('.bo__nav');
-  await expect(nav.locator('.bo__section')).toHaveText(['Gestaltung', 'Inhalte', 'Ansichten', 'Verbindung']);
+  await expect(nav.locator('.bo__section')).toHaveText(['Gestaltung', 'Produktseite', 'Ansichten', 'System']);
   await expect(nav).not.toContainText('Viewer');
-  await expect(nav.locator('[data-test=nav-views] a')).toHaveText(['Ansichten', 'DPP']);
-  await nav.getByRole('link', { name: 'DPP' }).click();
+  await expect(nav.locator('[data-test=nav-views] .nav__label')).toHaveText(['Ansichten', 'Produktpass']);
+  await expect(nav.locator('[data-test=nav-system] .nav__label')).toHaveText(['Verbindung', 'Betrieb']);
+  // Titel und Menüpunkt unterscheiden sich: Größe, Farbe, Versalien, Symbol nur am Menüpunkt
+  const style = (l: ReturnType<Page['locator']>) => l.evaluate((el) => ({ size: getComputedStyle(el).fontSize, color: getComputedStyle(el).color, transform: getComputedStyle(el).textTransform }));
+  const title = await style(nav.locator('.bo__section').first());
+  const item = await style(nav.locator('.nav__label').first());
+  expect(title.transform).toBe('uppercase');
+  expect(item.transform).not.toBe('uppercase');
+  expect(parseFloat(title.size)).toBeLessThan(parseFloat(item.size));
+  expect(title.color).not.toBe(item.color);
+  await expect(nav.locator('.bo__section svg')).toHaveCount(0);
+  await expect(nav.locator('.nav .nav__icon')).toHaveCount(await nav.locator('.nav').count());
+  // aktiver Punkt mit Balken links
+  await expect(nav.locator('.nav.is-active .nav__label')).toHaveText('Verbindung');
+  await go(page, 'Produktpass');
   await expect(page).toHaveURL(/backoffice\/dpp$/);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Digitaler Produktpass');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Produktpass');
 });
 
-/** Wartet auf das Speichern, nach dem die DPP-Inhalte die Dokumentation (nicht) enthalten */
-const dppContentSaved = (page: Page, withHandover: boolean) =>
-  page.waitForResponse((r) => {
-    if (!r.url().endsWith('/api/admin/config') || r.request().method() !== 'PUT' || !r.ok()) return false;
-    const body = JSON.parse(r.request().postData()!) as { dpp?: { contentSpecificationIds: string[] }; draft?: { dpp: { contentSpecificationIds: string[] } } };
-    const ids = (body.dpp ?? body.draft?.dpp)?.contentSpecificationIds ?? [];
-    return ids.includes('0173-1#01-AHF578#003') === withHandover;
+test('Vorschauen im Backoffice nutzen nur Beispieldaten: kein Aufruf an den AAS-Server', async ({ page }) => {
+  await login(page);
+  const calls: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().startsWith(BASE_URL)) calls.push(r.url());
   });
+  await go(page, 'Kopfbereich');
+  await expect(page.locator('[data-testid=header-preview] .hero__line')).toContainText('Musterwerk GmbH');
+  await go(page, 'Kacheln');
+  await expect(page.locator('[data-testid=tile-preview-handover]')).toBeVisible();
+  await go(page, 'Symbole');
+  await expect(page.locator('[data-test=icon-map]')).toBeVisible();
+  await go(page, 'Produktpass');
+  await expect(page.locator('[data-test=dpp-content]')).toBeVisible();
+  // Zeit für verspätete Aufrufe, bevor gezählt wird
+  await page.waitForTimeout(1500);
+  expect(calls).toEqual([]);
+});
 
 /** Sichtbarer Text der DPP-Seite ohne Kopf- und Fußleiste */
 const dppText = async (page: Page) => (await page.locator('[data-test=dpp-passport]').innerText()) + (await page.locator('.page > main').innerText());
@@ -785,23 +892,16 @@ const dppText = async (page: Page) => (await page.locator('[data-test=dpp-passpo
 test('DPP aus dem Backoffice: Angaben für alle Assets, Kennungen aus dem Asset, nur gewählte Inhalte', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/ansichten');
-  const on = savedWith(page, '"dpp":true');
-  await page.getByRole('switch', { name: /DPP-Ansicht/ }).click();
-  await on;
-  await page.goto('/backoffice/dpp');
+  await page.locator('[data-test=view-dpp]').click();
+  await go(page, 'Produktpass');
   await expect(page.locator('[data-test=dpp-source-backoffice]')).toBeChecked();
   await expect(page.locator('[data-test=dpp-auto-passportId]')).toContainText('/dpp?itemId=');
-  const op = savedWith(page, '"economicOperatorId":"gxx:op-123"');
   await page.fill('[data-test=dpp-operatorId]', 'gxx:op-123');
-  await op;
-  const date = savedWith(page, '"lastUpdate":"2026-12-17"');
   await page.fill('[data-test=dpp-lastUpdate]', '2026-12-17');
-  await date;
   // nur das Typenschild: Dokumentation abwählen
-  const content = dppContentSaved(page, false);
   await page.locator('[data-test="dpp-content-0173-1#01-AHF578#003"]').uncheck();
-  await content;
-  await publish(page);
+  await expect(page.locator('[data-test=save-count]')).toHaveText('4');
+  await save(page);
 
   await page.goto(`/${ITEM}/dpp`);
   await expect(page.locator('[data-test=dpp-passportId]')).toContainText(`https://viewer-rc.test.dti.neoception.dev/at/dpp?itemId=${ITEM}`);
@@ -838,11 +938,9 @@ test('DPP aus dem Teilmodell: Angaben und Inhalte je Asset', async ({ page, cont
   await mockDppSubmodel(context);
   await login(page);
   await page.goto('/backoffice/dpp');
-  const src = savedWith(page, '"source":"submodel"');
   await page.locator('[data-test=dpp-source-submodel]').check();
-  await src;
   await expect(page.locator('[data-test=dpp-fields]')).toHaveCount(0);
-  await publish(page);
+  await save(page);
 
   await page.goto(`/${ITEM}/dpp`);
   await expect(page.locator('[data-test=dpp-passportId]')).toContainText('https://example.org/dpp/4711');
@@ -863,6 +961,19 @@ test('DPP aus dem Teilmodell: Angaben und Inhalte je Asset', async ({ page, cont
   await expect(stack.locator('[data-test=tile-toggle][aria-expanded=true]')).toHaveCount(0);
   await all.click();
   await expect(stack.locator('[data-test=tile-toggle][aria-expanded=false]')).toHaveCount(0);
+  // Kacheln auch in DPP: Umschalter, Raster (zu Beginn alle zu), Alle aufklappen öffnet jede Kachel über die volle Breite
+  await page.locator('[data-test=layout-tiles]').click();
+  await expect(stack).toHaveAttribute('data-layout', 'tiles');
+  await expect(stack.locator('[data-test=tile-toggle][aria-expanded=true]')).toHaveCount(0);
+  await expect(all).toHaveAttribute('aria-label', 'Alle aufklappen');
+  const tiles = await stack.locator('> *').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+  expect(new Set(tiles).size).toBe(2);
+  await all.click();
+  await expect(stack.locator('[data-test=tile-toggle][aria-expanded=false]')).toHaveCount(0);
+  const full = (await stack.boundingBox())!.width;
+  for (const box of await stack.locator('> *').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))) expect(box).toBeCloseTo(full, 0);
+  await page.locator('[data-test=layout-list]').click();
+  await expect(stack).toHaveAttribute('data-layout', 'list');
 });
 
 test('DPP aus dem Teilmodell, Asset ohne Pass: Hinweis; danach DPP wieder aus', async ({ page }) => {
@@ -871,17 +982,11 @@ test('DPP aus dem Teilmodell, Asset ohne Pass: Hinweis; danach DPP wieder aus', 
   // zurücksetzen: Quelle Backoffice, alle Inhalte, DPP-Ansicht aus
   await login(page);
   await page.goto('/backoffice/dpp');
-  const src = savedWith(page, '"source":"backoffice"');
   await page.locator('[data-test=dpp-source-backoffice]').check();
-  await src;
-  const content = dppContentSaved(page, true);
   await page.locator('[data-test="dpp-content-0173-1#01-AHF578#003"]').check();
-  await content;
-  await page.goto('/backoffice/ansichten');
-  const off = savedWith(page, '"dpp":false');
-  await page.getByRole('switch', { name: /DPP-Ansicht/ }).click();
-  await off;
-  await publish(page);
+  await go(page, 'Ansichten');
+  await page.locator('[data-test=view-dpp]').click();
+  await save(page);
   await page.goto(`/${ITEM}/dpp`);
   await expect(page).toHaveURL(new RegExp(`/${ITEM}$`));
 });

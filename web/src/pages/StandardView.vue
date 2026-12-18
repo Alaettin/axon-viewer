@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { mdiFormatListBulleted, mdiViewGridOutline } from '@mdi/js';
 import { textIn } from '@axon-viewer/shared';
 import ViewerHeader from '../components/viewer/ViewerHeader.vue';
 import ViewerFooter from '../components/viewer/ViewerFooter.vue';
@@ -10,6 +9,7 @@ import StatePanel from '../components/viewer/StatePanel.vue';
 import ProductHero from '../components/standard/ProductHero.vue';
 import SubmodelStack from '../components/standard/SubmodelStack.vue';
 import ExpandAll from '../components/standard/ExpandAll.vue';
+import LayoutSwitch from '../components/standard/LayoutSwitch.vue';
 import keyvisual from '../assets/ds/keyvisual.svg';
 import { uploadUrl } from '../api/viewerApi';
 import { useAsset } from '../composables/useAsset';
@@ -148,13 +148,8 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
             <h2 class="main__title">{{ sectionHead.title }}</h2>
           </div>
           <div class="main__tools">
-          <ExpandAll v-if="layout === 'list' && tiles.length > 1 && stack" :all-open="stack.allOpen" @toggle="stack.setAll($event)" />
-          <div v-if="!mobile && offered.length > 1" class="layout-switch" role="group" :aria-label="t('standard.layout.label')">
-            <button v-for="k in offered" :key="k" type="button" :aria-pressed="layout === k" :data-test="`layout-${k}`" :title="t(`standard.layout.${k}`)" @click="setLayout(k)">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="k === 'tiles' ? mdiViewGridOutline : mdiFormatListBulleted" /></svg>
-              <span>{{ t(`standard.layout.${k}`) }}</span>
-            </button>
-          </div>
+            <ExpandAll v-if="tiles.length > 1 && stack" :all-open="stack.allOpen" @toggle="stack.setAll($event)" />
+            <LayoutSwitch v-if="!mobile && offered.length > 1" :offered="offered" :layout="layout" @select="setLayout" />
           </div>
         </div>
 
@@ -240,39 +235,6 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
   letter-spacing: -0.01em;
   font-weight: var(--av-heading-weight);
 }
-.layout-switch {
-  display: flex;
-  gap: 2px;
-  padding: 4px;
-  background: #ffffff;
-  border-radius: 999px;
-}
-.layout-switch button {
-  all: unset;
-  cursor: pointer;
-  height: 40px;
-  padding: 0 16px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border-radius: 999px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--av-muted);
-}
-.layout-switch button[aria-pressed='true'] {
-  background: var(--av-text);
-  color: #ffffff;
-}
-.layout-switch button:focus-visible {
-  outline: 2px solid var(--av-hero);
-  outline-offset: 2px;
-}
-.layout-switch svg {
-  width: 20px;
-  height: 20px;
-  fill: currentColor;
-}
 .status {
   min-height: 32px;
   display: flex;
@@ -317,12 +279,6 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
     font-size: 22px;
   }
   .main__titles .eyebrow {
-    display: none;
-  }
-  .layout-switch button {
-    padding: 0 12px;
-  }
-  .layout-switch button span {
     display: none;
   }
 }

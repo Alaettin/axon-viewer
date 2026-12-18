@@ -20,6 +20,7 @@ export const ROUTES = {
   icons: 'bo-icons',
   footer: 'bo-footer',
   dppConfig: 'bo-dpp',
+  operations: 'bo-operations',
 } as const;
 
 /** AAS-ID als Adresse (ID-Domain + /aas?itemId=): führt auf das Produkt. */
@@ -81,7 +82,9 @@ export function createAppRouter(auth: AuthStore) {
         meta: { requiresAuth: true },
         children: [
           { path: '', redirect: { name: ROUTES.server } },
-          { path: 'aas-server', name: ROUTES.server, component: () => import('../pages/backoffice/ServerPage.vue') },
+          { path: 'verbindung', name: ROUTES.server, component: () => import('../pages/backoffice/ServerPage.vue') },
+          { path: 'aas-server', redirect: { name: ROUTES.server } },
+          { path: 'betrieb', name: ROUTES.operations, component: () => import('../pages/backoffice/OperationsPage.vue') },
           { path: 'branding', name: ROUTES.branding, component: () => import('../pages/backoffice/BrandingPage.vue') },
           { path: 'ansichten', name: ROUTES.views, component: () => import('../pages/backoffice/ViewsPage.vue') },
           { path: 'kopf', name: ROUTES.head, component: () => import('../pages/backoffice/HeadPage.vue') },

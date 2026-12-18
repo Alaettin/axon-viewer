@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { AasPickOption } from '../../domain/headerModel';
 
-/** Fundstelle in der AAS: aus dem Test-Asset wählen oder frei eintragen. */
+/** Fundstelle in der AAS: aus dem Beispielprodukt wählen oder frei eintragen. */
 const props = defineProps<{ id: string; options: AasPickOption[] }>();
 const model = defineModel<{ submodel: string; property: string }>({ required: true });
 const { t } = useI18n();
@@ -58,7 +58,7 @@ const filter = (_v: string, query: string, item?: { raw: AasPickOption }) => {
         <input :id="`${id}-prop`" v-model="model.property" class="av-input mono" maxlength="500" :placeholder="t('backoffice.content.propertyHint')" />
       </label>
     </div>
-    <span v-if="picked?.value" class="arp__now">{{ t('backoffice.content.currentValue', { value: picked.value }) }}</span>
+    <span v-if="picked?.value" class="arp__now">{{ t('backoffice.content.exampleValue', { value: picked.value }) }}</span>
   </div>
 </template>
 

@@ -9,3 +9,4 @@ export * from './aasTypes';
 export * from './aasHelpers';
 export * from './dppModel';
 export * from './dppPassport';
+export * from './configDiff';

@@ -479,8 +479,3 @@ export function linkUrlIn(link: FooterLink, locale: string): string {
   const lang = locale.slice(0, 2).toLowerCase() === 'de' ? 'de' : 'en';
   return (link.urls[lang] || link.urls.en || link.urls.de || '').trim();
 }
-
-/** Ob der Entwurf von der veröffentlichten Fassung abweicht. */
-export function hasUnpublishedChanges(doc: ConfigDocument): boolean {
-  return doc.published === null || JSON.stringify(doc.draft) !== JSON.stringify(doc.published);
-}

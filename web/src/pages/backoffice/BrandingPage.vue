@@ -151,12 +151,9 @@ async function onFile(slot: UploadSlot, e: Event) {
     uploading.value = null;
   }
 }
-async function removeFile(slot: UploadSlot) {
-  try {
-    await admin.removeUpload(slot);
-  } catch (err) {
-    notify((err as Error).message, 'error');
-  }
+/* Entfernen wirkt wie jede Änderung erst mit dem Speichern */
+function removeFile(slot: UploadSlot) {
+  admin.removeUpload(slot);
 }
 
 function exportTokens() {
@@ -171,7 +168,7 @@ function exportTokens() {
 </script>
 
 <template>
-  <BoPageHead :eyebrow="t('backoffice.branding.eyebrow')" :title="t('backoffice.branding.title')" :sub="t('backoffice.branding.scope')">
+  <BoPageHead :title="t('backoffice.branding.title')" :sub="t('backoffice.branding.lead')">
     <template #actions>
       <AvButton variant="outline" @click="exportTokens">{{ t('backoffice.branding.export') }}</AvButton>
     </template>
@@ -336,11 +333,6 @@ function exportTokens() {
             <button v-if="b.banner" type="button" class="upload__remove" @click="removeFile('banner')">{{ t('backoffice.branding.remove') }}</button>
           </div>
         </div>
-      </section>
-
-      <section class="bo-card" data-test="powered-by-card">
-        <h2 class="bo-card__title">{{ t('backoffice.branding.poweredByTitle') }}</h2>
-        <AvSwitch v-model="draft.footer.poweredBy" :label="t('backoffice.footer.poweredBy')" :hint="t('backoffice.branding.poweredByHint')" data-test="powered-by" />
       </section>
     </div>
 

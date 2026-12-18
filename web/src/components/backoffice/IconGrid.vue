@@ -114,6 +114,21 @@ function pick(n: IconName) {
   font-size: 12px;
   line-height: 1.3;
   color: #43454f;
+  hyphens: auto;
+  overflow-wrap: break-word;
+}
+/* Schmal: kleinere Zellen, sonst steht das Raster in zwei Spalten und das Formular wird sehr lang */
+@media (max-width: 600px) {
+  .ig__grid {
+    grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+    gap: 6px;
+  }
+  .ig__item {
+    padding: 10px 4px;
+  }
+  .ig__item span {
+    font-size: 11px;
+  }
 }
 .ig__empty {
   margin: 0;

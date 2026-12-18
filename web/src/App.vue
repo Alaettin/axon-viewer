@@ -28,7 +28,8 @@ watch(notice, (n) => (open.value = !!n));
   <v-app>
     <PocBanner />
     <router-view />
-    <v-snackbar v-model="open" :timeout="3500" :color="notice?.tone === 'error' ? '#c93c3c' : '#1b1d26'">
+    <!-- Im Backoffice oben, damit die Meldung nicht auf der Speicherleiste unten rechts liegt -->
+    <v-snackbar v-model="open" :timeout="3500" :location="isBackoffice ? 'top' : 'bottom'" :color="notice?.tone === 'error' ? '#c93c3c' : '#1b1d26'">
       {{ notice?.text }}
     </v-snackbar>
     <AvConfirm />

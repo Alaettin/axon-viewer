@@ -1,34 +1,37 @@
-import { computed, ref, watch, type Ref } from 'vue';
-import { hasUnpublishedChanges, type ConfigDocument, type PresetValues, type ViewerConfig } from '@axon-viewer/shared';
+import { computed, ref, type Ref } from 'vue';
+import { changedSections, countChanges, type ConfigDocument, type PresetValues, type ViewerConfig } from '@axon-viewer/shared';
 import { createHttpClient } from '../api/httpClient';
 import { createAdminApi, type UploadSlot } from '../api/viewerApi';
 import type { AuthStore } from '../di/authStore';
 
+const copy = (c: ViewerConfig): ViewerConfig => JSON.parse(JSON.stringify(c)) as ViewerConfig;
+
 /**
- * Arbeitsstand des Backoffice: der Entwurf zum Bearbeiten, Speichern verzögert nach jeder
- * Änderung, Veröffentlichen auf Knopfdruck.
+ * Arbeitsstand des Backoffice: `base` ist die gespeicherte (live) Fassung, `draft` die Arbeitskopie.
+ * Änderungen bleiben lokal, über alle Seiten hinweg, bis jemand speichert oder verwirft.
  */
 export function createAdminStore(auth: AuthStore) {
   const api = createAdminApi(createHttpClient({ baseUrl: '', getToken: () => auth.getAccessToken(), onUnauthorized: () => auth.logout() }));
 
   const doc = ref<ConfigDocument | null>(null);
+  const base = ref<ViewerConfig | null>(null) as Ref<ViewerConfig | null>;
   const draft = ref<ViewerConfig | null>(null) as Ref<ViewerConfig | null>;
   const loading = ref(false);
   const saving = ref(false);
-  const publishing = ref(false);
   const error = ref<string | null>(null);
-  let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const takeServer = (d: ConfigDocument) => {
+  const take = (d: ConfigDocument) => {
     doc.value = d;
-    draft.value = structuredClone(d.draft);
+    // Was zuletzt gespeichert wurde; ein alter, nie veröffentlichter Entwurf zählt nicht mehr
+    base.value = copy(d.published ?? d.draft);
+    draft.value = copy(base.value);
   };
 
   async function load() {
     loading.value = true;
     error.value = null;
     try {
-      takeServer(await api.getConfig());
+      take(await api.getConfig());
     } catch (e) {
       error.value = (e as Error).message;
     } finally {
@@ -36,62 +39,42 @@ export function createAdminStore(auth: AuthStore) {
     }
   }
 
-  async function saveNow() {
-    clearTimeout(saveTimer);
-    if (!draft.value) return;
+  const changes = computed(() => (base.value && draft.value ? countChanges(base.value, draft.value) : 0));
+  const sections = computed(() => new Set(base.value && draft.value ? changedSections(base.value, draft.value) : []));
+
+  /** Speichert alles und macht es live. Gibt die Gründe zurück, wenn es nicht ging. */
+  async function save(): Promise<string[] | null> {
+    if (!draft.value) return null;
     saving.value = true;
     try {
-      const saved = await api.saveDraft(draft.value);
-      // Nur den Speicherstand übernehmen; Eingaben, die während des Speicherns kamen, bleiben stehen
+      const sent = copy(draft.value);
+      const saved = await api.save(sent);
       doc.value = saved;
-      error.value = null;
-    } catch (e) {
-      error.value = (e as Error).message;
-    } finally {
-      saving.value = false;
-    }
-  }
-
-  watch(
-    draft,
-    () => {
-      // Nichts tun, wenn der Entwurf dem gespeicherten Stand gleicht (z. B. gerade geladen)
-      if (!draft.value || JSON.stringify(draft.value) === JSON.stringify(doc.value?.draft)) return;
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(saveNow, 400);
-    },
-    { deep: true },
-  );
-
-  async function publish(): Promise<string[] | null> {
-    await saveNow();
-    publishing.value = true;
-    try {
-      takeServer(await api.publish());
+      base.value = sent;
       return null;
     } catch (e) {
       const body = (e as { body?: { issues?: string[] } }).body;
       return body?.issues ?? [(e as Error).message];
     } finally {
-      publishing.value = false;
+      saving.value = false;
     }
   }
 
-  async function upload(slot: UploadSlot, file: File) {
-    await saveNow();
-    const saved = await api.upload(slot, file);
-    doc.value = saved;
-    if (draft.value) draft.value.branding[slot] = saved.draft.branding[slot];
+  function discard() {
+    if (base.value) draft.value = copy(base.value);
   }
 
-  async function removeUpload(slot: UploadSlot) {
-    await saveNow();
-    const saved = await api.removeUpload(slot);
-    doc.value = saved;
+  /** Datei ablegen; in den Viewer kommt sie erst mit dem Speichern */
+  async function upload(slot: UploadSlot, file: File) {
+    const { name } = await api.upload(slot, file);
+    if (draft.value) draft.value.branding[slot] = name;
+  }
+
+  function removeUpload(slot: UploadSlot) {
     if (draft.value) draft.value.branding[slot] = null;
   }
 
-  /** Eigene Vorlagen liegen neben Entwurf und Veröffentlichung; der Entwurf bleibt unberührt. */
+  /** Eigene Vorlagen sind Werkzeuge neben der Konfiguration und werden sofort gespeichert. */
   async function savePreset(name: string, values: PresetValues) {
     const saved = await api.savePreset(name, values);
     if (doc.value) doc.value = { ...doc.value, presets: saved.presets };
@@ -105,12 +88,7 @@ export function createAdminStore(auth: AuthStore) {
 
   const presets = computed(() => doc.value?.presets ?? []);
 
-  const unpublished = computed(() => {
-    if (!doc.value || !draft.value) return false;
-    return hasUnpublishedChanges({ ...doc.value, draft: draft.value });
-  });
-
-  return { doc, draft, loading, saving, publishing, error, unpublished, presets, api, load, saveNow, publish, upload, removeUpload, savePreset, deletePreset };
+  return { doc, base, draft, loading, saving, error, changes, sections, presets, api, load, save, discard, upload, removeUpload, savePreset, deletePreset };
 }
 
 export type AdminStore = ReturnType<typeof createAdminStore>;

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -78,27 +78,28 @@ describe('Konfiguration', () => {
     expect(res.json()).toEqual({ config: null, publishedAt: null });
   });
 
-  it('speichert den Entwurf, ohne ihn zu veröffentlichen', async () => {
+  it('Speichern macht die Fassung sofort öffentlich', async () => {
     const auth = { authorization: `Bearer ${await login()}` };
     const put = await app.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: filled() });
     expect(put.statusCode).toBe(200);
-    expect(put.json<ConfigDocument>().draft.server.baseUrl).toBe('https://rc.test.dti.neoception.dev/');
-    expect((await app.inject({ method: 'GET', url: '/api/config' })).json().config).toBeNull();
-  });
-
-  it('veröffentlicht, und die öffentliche Fassung folgt', async () => {
-    const auth = { authorization: `Bearer ${await login()}` };
-    await app.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: filled() });
-    const pub = await app.inject({ method: 'POST', url: '/api/admin/publish', headers: auth });
-    expect(pub.statusCode).toBe(200);
+    const doc = put.json<ConfigDocument>();
+    expect(doc.published).toEqual(doc.draft);
+    expect(doc.publishedAt).not.toBeNull();
     const open = (await app.inject({ method: 'GET', url: '/api/config' })).json<{ config: ViewerConfig }>();
     expect(open.config.server.idDomain).toBe('https://viewer-rc.test.dti.neoception.dev/');
   });
 
-  it('veröffentlicht nicht ohne Base URL', async () => {
+  it('speichert nichts, was nicht veröffentlicht werden kann (ohne Base URL)', async () => {
     const auth = { authorization: `Bearer ${await login()}` };
-    const pub = await app.inject({ method: 'POST', url: '/api/admin/publish', headers: auth });
-    expect(pub.statusCode).toBe(422);
+    const res = await app.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: defaultConfig() });
+    expect(res.statusCode).toBe(422);
+    expect(res.json<{ issues: string[] }>().issues.length).toBeGreaterThan(0);
+    expect((await app.inject({ method: 'GET', url: '/api/config' })).json().config).toBeNull();
+  });
+
+  it('kennt keinen eigenen Veröffentlichen-Aufruf mehr', async () => {
+    const auth = { authorization: `Bearer ${await login()}` };
+    expect((await app.inject({ method: 'POST', url: '/api/admin/publish', headers: auth })).statusCode).toBe(404);
   });
 
   it('weist ungültige Werte ab', async () => {
@@ -109,24 +110,31 @@ describe('Konfiguration', () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it('übernimmt keine Dateinamen aus dem Formular', async () => {
+  it('weist Dateinamen ab, die nicht in der Ablage liegen', async () => {
     const auth = { authorization: `Bearer ${await login()}` };
-    const cfg = filled();
-    cfg.branding.logo = '../../etwas.svg';
-    const res = await app.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: cfg });
-    expect(res.json<ConfigDocument>().draft.branding.logo).toBeNull();
+    for (const logo of ['../../etwas.svg', 'logo-1-0123abcd.svg']) {
+      const cfg = filled();
+      cfg.branding.logo = logo;
+      const res = await app.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: cfg });
+      expect(res.statusCode).toBe(400);
+    }
   });
 });
 
 describe('Uploads', () => {
   const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
 
+  /** Legt eine Datei ab und gibt ihren Namen zurück */
+  async function upload(auth: Record<string, string>, slot = 'logo') {
+    const { payload, headers } = multipart('file', 'logo.svg', 'image/svg+xml', svg);
+    const up = await app.inject({ method: 'POST', url: `/api/admin/uploads/${slot}`, headers: { ...auth, ...headers }, payload });
+    expect(up.statusCode).toBe(200);
+    return up.json<{ name: string }>().name;
+  }
+
   it('legt ein Logo ab und liefert es mit strenger CSP aus', async () => {
     const auth = { authorization: `Bearer ${await login()}` };
-    const { payload, headers } = multipart('file', 'logo.svg', 'image/svg+xml', svg);
-    const up = await app.inject({ method: 'POST', url: '/api/admin/uploads/logo', headers: { ...auth, ...headers }, payload });
-    expect(up.statusCode).toBe(200);
-    const name = up.json<ConfigDocument>().draft.branding.logo!;
+    const name = await upload(auth);
     const get = await app.inject({ method: 'GET', url: `/api/uploads/${name}` });
     expect(get.statusCode).toBe(200);
     expect(get.headers['content-type']).toBe('image/svg+xml');
@@ -140,27 +148,37 @@ describe('Uploads', () => {
     expect(up.statusCode).toBe(415);
   });
 
-  it('ersetzt ein Logo und räumt die alte Datei weg, solange sie nicht veröffentlicht ist', async () => {
-    const auth = { authorization: `Bearer ${await login()}` };
-    const send = async () => {
-      const { payload, headers } = multipart('file', 'logo.svg', 'image/svg+xml', svg);
-      return (await app.inject({ method: 'POST', url: '/api/admin/uploads/logo', headers: { ...auth, ...headers }, payload })).json<ConfigDocument>();
-    };
-    await send();
-    await send();
-    expect(readdirSync(join(dir, 'uploads'))).toHaveLength(1);
-  });
-
-  it('behält eine veröffentlichte Datei, auch wenn der Entwurf sie ersetzt', async () => {
+  it('ändert beim Ablegen nichts an der Konfiguration, erst das Speichern übernimmt die Datei', async () => {
     const auth = { authorization: `Bearer ${await login()}` };
     await app.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: filled() });
-    const { payload, headers } = multipart('file', 'logo.svg', 'image/svg+xml', svg);
-    await app.inject({ method: 'POST', url: '/api/admin/uploads/logo', headers: { ...auth, ...headers }, payload });
-    await app.inject({ method: 'POST', url: '/api/admin/publish', headers: auth });
-    await app.inject({ method: 'DELETE', url: '/api/admin/uploads/logo', headers: auth });
-    expect(readdirSync(join(dir, 'uploads'))).toHaveLength(1);
-    await app.inject({ method: 'POST', url: '/api/admin/publish', headers: auth });
-    expect(readdirSync(join(dir, 'uploads'))).toHaveLength(0);
+    const name = await upload(auth);
+    expect((await app.inject({ method: 'GET', url: '/api/config' })).json<{ config: ViewerConfig }>().config.branding.logo).toBeNull();
+    const cfg = filled();
+    cfg.branding.logo = name;
+    const put = await app.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: cfg });
+    expect(put.statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/config' })).json<{ config: ViewerConfig }>().config.branding.logo).toBe(name);
+  });
+
+  it('nimmt eine Datei nur in ihrem eigenen Feld an', async () => {
+    const auth = { authorization: `Bearer ${await login()}` };
+    const name = await upload(auth, 'logo');
+    const cfg = filled();
+    cfg.branding.favicon = name;
+    expect((await app.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: cfg })).statusCode).toBe(400);
+  });
+
+  it('räumt beim Speichern alte, nicht genutzte Dateien weg und schont frische', async () => {
+    const auth = { authorization: `Bearer ${await login()}` };
+    const used = await upload(auth);
+    const stale = await upload(auth);
+    const fresh = await upload(auth);
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    for (const n of [used, stale]) utimesSync(join(dir, 'uploads', n), old, old);
+    const cfg = filled();
+    cfg.branding.logo = used;
+    await app.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: cfg });
+    expect(readdirSync(join(dir, 'uploads')).sort()).toEqual([fresh, used].sort());
   });
 
   it('liefert keine Pfade außerhalb der Ablage', async () => {
@@ -222,16 +240,19 @@ describe('Schriftliste', () => {
 });
 
 describe('Banner und ältere Daten', () => {
-  it('nimmt ein Bannerbild an und behält es, wenn das Formular speichert', async () => {
+  it('nimmt ein Bannerbild an und behält es beim nächsten Speichern', async () => {
     const auth = { authorization: `Bearer ${await login()}` };
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
     const { payload, headers } = multipart('file', 'banner.png', 'image/png', png);
     const up = await app.inject({ method: 'POST', url: '/api/admin/uploads/banner', headers: { ...auth, ...headers }, payload });
-    const name = up.json<ConfigDocument>().draft.branding.banner;
+    const name = up.json<{ name: string }>().name;
     expect(name).toMatch(/^banner-/);
     const cfg = filled();
+    cfg.branding.banner = name;
+    await app.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: cfg });
+    cfg.branding.primary = '#112233';
     const put = await app.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: cfg });
-    expect(put.json<ConfigDocument>().draft.branding.banner).toBe(name);
+    expect(put.json<ConfigDocument>().published!.branding.banner).toBe(name);
   });
 
   it('liest eine Konfiguration der ersten Fassung ohne Handarbeit', async () => {
@@ -313,7 +334,6 @@ describe('DPP-API (EN 18222) und Swagger', () => {
     cfg.server = { baseUrl: AXON, idDomain: DOMAIN, testItemId: '181363' };
     cfg.dpp = { ...cfg.dpp, source, lastUpdate: '2026-12-01', economicOperatorId: 'gxx:ppp456789', contentSpecificationIds: [NAMEPLATE, '0173-1#01-AHX837#002'] };
     expect((await a.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: cfg })).statusCode).toBe(200);
-    expect((await a.inject({ method: 'POST', url: '/api/admin/publish', headers: auth })).statusCode).toBe(200);
     return a;
   }
 

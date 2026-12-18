@@ -237,6 +237,59 @@ select:focus-visible {
   font-size: 18px;
   font-weight: 700;
 }
+/* Backoffice: Formulare oben, Listen darunter */
+.bo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bo-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.bo-field__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #43454f;
+}
+.bo-field__error {
+  font-size: 12px;
+  color: #c93c3c;
+}
+.bo-field__hint {
+  font-size: 12px;
+  color: #5c5f6b;
+}
+.bo-note {
+  margin: 0;
+  font-size: 13px;
+  color: #43454f;
+}
+.bo-empty {
+  margin: 0;
+  padding: 14px;
+  font-size: 13px;
+  color: #5c5f6b;
+  text-align: center;
+  border: 1px dashed #d4d5d9;
+  border-radius: 6px;
+}
+.bo-id {
+  font-family: var(--av-mono);
+  font-size: 12px;
+  color: #5c5f6b;
+  overflow-wrap: anywhere;
+}
+.bo-list-head {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #43454f;
+}
 .bo-card__lead {
   margin: 0;
   font-size: 14px;

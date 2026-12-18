@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * /<ItemID>/dpp: digitaler Produktpass nach IDTA 02099-1. Oben die Angaben des Passes,
- * darunter seine Inhalte als Bereiche wie in Business, immer als Liste.
+ * darunter seine Inhalte als Bereiche wie in Business, als Kacheln oder Liste.
  */
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -13,8 +13,11 @@ import StatePanel from '../components/viewer/StatePanel.vue';
 import DppPassport from '../components/dpp/DppPassport.vue';
 import SubmodelStack from '../components/standard/SubmodelStack.vue';
 import ExpandAll from '../components/standard/ExpandAll.vue';
+import LayoutSwitch from '../components/standard/LayoutSwitch.vue';
 import { useAsset } from '../composables/useAsset';
 import { useAssetActions } from '../composables/useAssetActions';
+import { useIsMobile } from '../composables/useIsMobile';
+import { useLayout } from '../composables/useLayout';
 import { devState } from '../stores/devState';
 import { buildStandardModel } from '../domain/standardModel';
 import { headerUses } from '../domain/submodelHint';
@@ -31,6 +34,10 @@ const contentIds = shallowRef<string[]>([]);
 const asset = useAsset(itemId, { view: 'dpp', dppContent: contentIds });
 const { config, state, shell, submodels, results, progress, api } = asset;
 const { copyAssetId } = useAssetActions(api, itemId);
+const mobile = useIsMobile();
+const { layout: chosenLayout, offered, setLayout } = useLayout(config);
+/* Mobil gibt es nur die Liste, wie in Business */
+const layout = computed(() => (mobile.value ? 'list' : chosenLayout.value));
 
 const fromSubmodel = computed(() => config.value.dpp.source === 'submodel');
 const metaResult = computed(() => (fromSubmodel.value ? results.value.find((r) => isDppMetadataHint(r.hint)) : undefined));
@@ -82,7 +89,7 @@ const tiles = computed(() => {
 
 /* Entwicklermodus: was diese Seite lädt und warum */
 watch(
-  () => [results.value, itemId.value, config.value] as const,
+  () => [results.value, itemId.value, config.value, layout.value] as const,
   () => {
     const c = config.value;
     devState.value = {
@@ -91,7 +98,7 @@ watch(
       idDomain: c.server.idDomain,
       shellId: api.value?.shellId(itemId.value) ?? '',
       loading: 'eager',
-      layout: 'list',
+      layout: layout.value,
       headerVariant: c.header.variant,
       submodels: results.value.map((r) => ({
         id: r.id,
@@ -146,7 +153,10 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
       <main class="main">
         <div class="main__head">
           <h2 class="main__title">{{ t('dpp.contents') }}</h2>
-          <ExpandAll v-if="tiles.length > 1 && stack" :all-open="stack.allOpen" @toggle="stack.setAll($event)" />
+          <div class="main__tools">
+            <ExpandAll v-if="tiles.length > 1 && stack" :all-open="stack.allOpen" @toggle="stack.setAll($event)" />
+            <LayoutSwitch v-if="!mobile && offered.length > 1 && tiles.length" :offered="offered" :layout="layout" @select="setLayout" />
+          </div>
         </div>
         <div class="status" aria-live="polite">
           <span v-if="loadingParts" class="status__pill" data-test="progress">
@@ -154,7 +164,7 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
           </span>
           <span v-if="progress.failed" class="status__failed">{{ t('state.submodelFailed', { count: progress.failed }, progress.failed) }}</span>
         </div>
-        <SubmodelStack v-if="tiles.length" ref="stack" :tiles="tiles" :model="model" :config="config" layout="list" :on-demand="false" :item-id="itemId" data-test="dpp-contents" @request="asset.request" @retry="asset.retry" />
+        <SubmodelStack v-if="tiles.length" ref="stack" :tiles="tiles" :model="model" :config="config" :layout="layout" :on-demand="false" :item-id="itemId" data-test="dpp-contents" @request="asset.request" @retry="asset.retry" />
         <p v-else class="empty__text" data-test="dpp-no-content">{{ t('dpp.noContent') }}</p>
       </main>
     </template>
@@ -209,6 +219,11 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 8px;
+}
+.main__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .main__title {
   margin: 0;

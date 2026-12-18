@@ -10,7 +10,7 @@ import I18nInput from './I18nInput.vue';
  * oder eine je Sprache (z. B. Impressum unter /de/ und /en/).
  */
 /* Der Link gehört zum reaktiven Entwurf und wird an Ort und Stelle geändert, wie in den übrigen Backoffice-Seiten */
-const props = defineProps<{ id: string; link: FooterLink }>();
+const props = defineProps<{ id: string; link: FooterLink; removable?: boolean }>();
 const emit = defineEmits<{ remove: [] }>();
 const { t } = useI18n();
 
@@ -31,7 +31,7 @@ const perLanguage = computed({
 
 <template>
   <div class="link" data-test="footer-link">
-    <I18nInput :id="id" v-model="link.label" :placeholder="t('backoffice.footer.linkText')" />
+    <I18nInput :id="id" v-model="link.label" :placeholder="t('backoffice.footer.linkTextHint')" />
     <div class="link__url">
       <template v-if="link.urls">
         <label class="lang">
@@ -44,7 +44,7 @@ const perLanguage = computed({
         </label>
       </template>
       <input v-else v-model="link.url" class="av-input mono" :class="{ 'is-invalid': !okUrl(link.url) }" maxlength="500" placeholder="https://" :aria-label="t('backoffice.footer.url')" data-test="link-url" />
-      <button type="button" class="icon-btn" :aria-label="t('backoffice.footer.removeLink')" @click="emit('remove')"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiClose" /></svg></button>
+      <button v-if="removable" type="button" class="icon-btn" :aria-label="t('backoffice.footer.removeLink')" @click="emit('remove')"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiClose" /></svg></button>
     </div>
     <label class="check">
       <input v-model="perLanguage" type="checkbox" data-test="link-per-language" />

@@ -1,18 +1,19 @@
 <script setup lang="ts">
 /**
- * Backoffice „Kacheln“: je Spezialkachel die Variante, eine Vorschau mit der echten Kachel
- * (Test-Asset oder Beispiel) und die semanticIds, die sie auslösen.
+ * Backoffice „Kacheln“: je Spezialkachel die Gestaltung, eine Vorschau mit der echten Kachel
+ * am Beispielprodukt und die semanticIds, die sie auslösen.
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { mdiClose } from '@mdi/js';
 import { KNOWN_TILE_SEMANTICS, TILE_VARIANTS, type TileKind } from '@axon-viewer/shared';
 import I18nInput from '../../components/backoffice/I18nInput.vue';
+import EntryRow from '../../components/backoffice/EntryRow.vue';
 import BoPageHead from '../../components/backoffice/BoPageHead.vue';
 import PreviewControls from '../../components/backoffice/PreviewControls.vue';
 import TilePreview from '../../components/backoffice/TilePreview.vue';
 import VariantPicker from '../../components/backoffice/VariantPicker.vue';
 import AvButton from '../../components/ds/AvButton.vue';
+import AvInput from '../../components/ds/AvInput.vue';
 import { useAdminStore } from '../../di/inject';
 import { usePreviewAsset } from '../../composables/usePreviewAsset';
 import { iconFor } from '../../domain/iconLibrary';
@@ -37,20 +38,70 @@ function toggle(k: TileKind, id: string, on: boolean) {
   if (!on) tiles.value[k] = list.filter((x) => x !== id);
 }
 const newIds = ref<Record<TileKind, string>>({ nameplate: '', handover: '', technical: '', carbon: '' });
+const MAX_IDS = 20;
+const idError = (k: TileKind) => {
+  const id = newIds.value[k].trim();
+  if (!id) return null;
+  if (tiles.value[k].includes(id) || known(k).some((s) => s.id === id)) return t('backoffice.tiles.idTaken');
+  if (tiles.value[k].length >= MAX_IDS) return t('backoffice.tiles.idFull', { n: MAX_IDS });
+  return null;
+};
 function addCustom(k: TileKind) {
   const id = newIds.value[k].trim();
-  if (!id || tiles.value[k].includes(id) || tiles.value[k].length >= 20) return;
+  if (!id || idError(k)) return;
   tiles.value[k].push(id);
   newIds.value[k] = '';
 }
 </script>
 
 <template>
-  <BoPageHead :eyebrow="t('backoffice.tiles.eyebrow')" :title="t('backoffice.tiles.title')" :sub="t('backoffice.tiles.lead')" />
+  <BoPageHead :title="t('backoffice.tiles.title')" :sub="t('backoffice.tiles.lead')" />
+
+  <section class="bo-card tiles-controls">
+    <PreviewControls v-model:device="device" />
+  </section>
+
+  <section v-for="k in KINDS" :key="k" class="bo-card tile-card" :data-test="`tiles-${k}`">
+    <div class="tile-card__head">
+      <span class="tile-card__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="iconOf(k)" /></svg></span>
+      <h2 class="bo-card__title">{{ t(`backoffice.tiles.kind.${k}`) }}</h2>
+    </div>
+    <VariantPicker v-model="draft.tileVariants[k]" :group="k" :label="t('backoffice.tiles.variantOf', { name: t(`backoffice.tiles.kind.${k}`) })" :options="variantOptions(k)" />
+    <TilePreview :config="draft" :kind="k" :shell="preview.shell" :submodels="preview.submodels" :item-id="preview.itemId" :device="device" />
+
+    <details class="ids">
+      <summary>{{ t('backoffice.tiles.ids', { n: tiles[k].length }) }}</summary>
+      <fieldset class="tile-set">
+        <legend class="sr">{{ t('backoffice.tiles.idsOf', { name: t(`backoffice.tiles.kind.${k}`) }) }}</legend>
+        <p class="bo-note">{{ t('backoffice.tiles.idsHint') }}</p>
+        <form class="add-id" @submit.prevent="addCustom(k)">
+          <label class="bo-field add-id__field">
+            <span class="bo-field__label">{{ t('backoffice.tiles.customId') }}</span>
+            <AvInput v-model="newIds[k]" class="mono" maxlength="500" :invalid="!!idError(k)" :placeholder="t('backoffice.tiles.customIdHint')" :data-test="`tile-id-${k}`" />
+            <span v-if="idError(k)" class="bo-field__error">{{ idError(k) }}</span>
+          </label>
+          <AvButton type="submit" size="sm" :disabled="!newIds[k].trim() || !!idError(k)">{{ t('backoffice.form.add') }}</AvButton>
+        </form>
+        <label v-for="s in known(k)" :key="s.id" class="check">
+          <input type="checkbox" :checked="tiles[k].includes(s.id)" @change="toggle(k, s.id, ($event.target as HTMLInputElement).checked)" />
+          <span class="check__text">
+            <span>{{ s.label }}</span>
+            <span class="bo-id">{{ s.id }}</span>
+          </span>
+        </label>
+        <ul v-if="custom(k).length" class="bo-list">
+          <EntryRow v-for="id in custom(k)" :key="id" :name="id" :editable="false" @remove="toggle(k, id, false)">
+            <span class="bo-id">{{ id }}</span>
+          </EntryRow>
+        </ul>
+        <span v-if="!tiles[k].length" class="bo-field__error">{{ t('backoffice.tiles.tileOff') }}</span>
+      </fieldset>
+    </details>
+  </section>
 
   <section class="bo-card section-head" data-test="section-head">
     <h2 class="bo-card__title">{{ t('backoffice.tiles.sectionHead') }}</h2>
-    <p class="note">{{ t('backoffice.tiles.sectionHeadHint') }}</p>
+    <p class="bo-note">{{ t('backoffice.tiles.sectionHeadHint') }}</p>
     <div class="slot">
       <span class="slot__label">{{ t('backoffice.tiles.sectionEyebrow') }}</span>
       <I18nInput id="section-eyebrow" v-model="draft.sectionHead.eyebrow" :placeholder="t('standard.glance')" />
@@ -60,51 +111,9 @@ function addCustom(k: TileKind) {
       <I18nInput id="section-title" v-model="draft.sectionHead.title" :placeholder="t('standard.glanceTitle')" />
     </div>
   </section>
-
-  <section class="bo-card tiles-controls">
-    <PreviewControls v-model:device="device" :preview="preview" />
-  </section>
-
-  <section v-for="k in KINDS" :key="k" class="bo-card tile-card" :data-test="`tiles-${k}`">
-    <div class="tile-card__head">
-      <span class="tile-card__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="iconOf(k)" /></svg></span>
-      <h2 class="bo-card__title">{{ t(`backoffice.content.tile.${k}`) }}</h2>
-    </div>
-    <VariantPicker v-model="draft.tileVariants[k]" :group="k" :label="t('backoffice.tiles.variantOf', { name: t(`backoffice.content.tile.${k}`) })" :options="variantOptions(k)" />
-    <TilePreview :config="draft" :kind="k" :shell="preview.shell.value" :submodels="preview.submodels.value" :item-id="preview.itemId.value" :device="device" />
-
-    <details class="ids">
-      <summary>{{ t('backoffice.tiles.ids', { n: tiles[k].length }) }}</summary>
-      <fieldset class="tile-set">
-        <legend class="sr">{{ t('backoffice.tiles.idsOf', { name: t(`backoffice.content.tile.${k}`) }) }}</legend>
-        <p class="note">{{ t('backoffice.content.tilesHint') }}</p>
-        <label v-for="s in known(k)" :key="s.id" class="check">
-          <input type="checkbox" :checked="tiles[k].includes(s.id)" @change="toggle(k, s.id, ($event.target as HTMLInputElement).checked)" />
-          <span class="check__text">
-            <span>{{ s.label }}</span>
-            <span class="mono check__id">{{ s.id }}</span>
-          </span>
-        </label>
-        <div v-for="id in custom(k)" :key="id" class="check is-custom">
-          <span class="mono check__id">{{ id }}</span>
-          <button type="button" class="icon-btn is-danger" :aria-label="t('backoffice.content.removeId', { id })" @click="toggle(k, id, false)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiClose" /></svg></button>
-        </div>
-        <form class="add-id" @submit.prevent="addCustom(k)">
-          <input v-model="newIds[k]" class="av-input mono" maxlength="500" :placeholder="t('backoffice.content.customId')" :aria-label="t('backoffice.content.customId')" />
-          <AvButton type="submit" size="sm" variant="outline" :disabled="!newIds[k].trim()">{{ t('backoffice.content.add') }}</AvButton>
-        </form>
-        <span v-if="!tiles[k].length" class="slot__hint">{{ t('backoffice.content.tileOff') }}</span>
-      </fieldset>
-    </details>
-  </section>
 </template>
 
 <style scoped>
-.note {
-  margin: 0;
-  font-size: 13px;
-  color: #43454f;
-}
 .slot {
   display: flex;
   flex-direction: column;
@@ -119,34 +128,6 @@ function addCustom(k: TileKind) {
 .slot__hint {
   font-size: 13px;
   color: #43454f;
-}
-.icon-btn {
-  all: unset;
-  cursor: pointer;
-  width: 36px;
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-}
-.icon-btn:hover:not(:disabled) {
-  background: #e3e4e7;
-}
-.icon-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.icon-btn:focus-visible {
-  outline: 2px solid #1c5db3;
-}
-.icon-btn svg {
-  width: 20px;
-  height: 20px;
-  fill: #43454f;
-}
-.icon-btn.is-danger:hover svg {
-  fill: #c93c3c;
 }
 .tile-set {
   border: none;
@@ -185,19 +166,24 @@ function addCustom(k: TileKind) {
   color: #43454f;
   overflow-wrap: anywhere;
 }
-.check.is-custom {
-  align-items: center;
-  justify-content: space-between;
-  cursor: default;
-}
 .add-id {
   display: flex;
   gap: 8px;
-  align-items: center;
+  align-items: flex-start;
+  padding: 14px;
+  border-radius: 8px;
+  background: #f6f7f8;
+  border: 1px solid #e3e4e7;
+}
+.add-id__field {
+  flex: 1;
 }
 .add-id .av-input {
   padding: 8px 10px;
   font-size: 13px;
+}
+.add-id :deep(.av-btn) {
+  margin-top: 25px;
 }
 .card-head {
   display: flex;

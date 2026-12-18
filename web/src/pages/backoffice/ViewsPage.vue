@@ -4,15 +4,12 @@ import { useI18n } from 'vue-i18n';
 import { LAYOUTS, LOADING_MODES, VIEW_KINDS } from '@axon-viewer/shared';
 import BoPageHead from '../../components/backoffice/BoPageHead.vue';
 import AvSwitch from '../../components/ds/AvSwitch.vue';
-import I18nInput from '../../components/backoffice/I18nInput.vue';
 import { useAdminStore } from '../../di/inject';
 
 const { t } = useI18n();
 const admin = useAdminStore();
 const views = computed(() => admin.draft.value!.views);
 const layouts = computed(() => views.value.layouts);
-const developer = computed(() => admin.draft.value!.developer);
-const pocBanner = computed(() => admin.draft.value!.pocBanner);
 
 // Wird die Standardansicht abgeschaltet, übernimmt die erste eingeschaltete
 watch(
@@ -34,7 +31,7 @@ watch(
 </script>
 
 <template>
-  <BoPageHead :eyebrow="t('backoffice.views.eyebrow')" :title="t('backoffice.views.title')" :sub="t('backoffice.views.lead')" />
+  <BoPageHead :title="t('backoffice.views.title')" :sub="t('backoffice.views.lead')" />
   <section class="bo-card views">
     <h2 class="bo-card__title">{{ t('backoffice.views.offered') }}</h2>
     <!-- Die letzte eingeschaltete Ansicht lässt sich nicht ausschalten -->
@@ -101,17 +98,6 @@ watch(
     <p class="views__note">{{ layouts.tiles && layouts.list ? t('backoffice.views.layoutBoth') : t('backoffice.views.layoutOne') }}</p>
   </section>
 
-  <section class="bo-card views" data-test="developer">
-    <h2 class="bo-card__title">{{ t('backoffice.views.developer') }}</h2>
-    <AvSwitch v-model="developer.enabled" :label="t('backoffice.views.developerOn')" :hint="t('backoffice.views.developerHint')" />
-    <p v-if="developer.enabled" class="views__warn">{{ t('backoffice.views.developerWarn') }}</p>
-  </section>
-  <section class="bo-card views" data-test="poc-banner-settings">
-    <h2 class="bo-card__title">{{ t('backoffice.views.pocBanner') }}</h2>
-    <AvSwitch v-model="pocBanner.enabled" :label="t('backoffice.views.pocBannerOn')" :hint="t('backoffice.views.pocBannerHint')" />
-    <span class="views__label">{{ t('backoffice.views.pocBannerText') }}</span>
-    <I18nInput id="poc-banner-text" v-model="pocBanner.text" :placeholder="t('poc.text')" />
-  </section>
 </template>
 
 <style scoped>
@@ -130,13 +116,6 @@ watch(
 .views__label {
   font-size: 14px;
   font-weight: 700;
-}
-.views__warn {
-  margin: 0;
-  padding: 10px 12px;
-  font-size: 13px;
-  background: #fff4e0;
-  color: #6b4500;
 }
 .seg:disabled {
   opacity: 0.4;
