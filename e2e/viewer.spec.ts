@@ -259,12 +259,28 @@ test('Swagger-Seite: AXON-Logo und Rückweg zum Viewer statt Fastify, Hinweislei
   expect((await banner.boundingBox())!.y).toBe(0);
   const logo = page.locator('.swagger-ui .topbar a.link');
   await expect(logo.locator('img')).toHaveAttribute('src', /^data:image\/svg\+xml/);
-  await expect(logo).toHaveAttribute('href', '/');
+  // Logo ist kein Link; zurück nur über den Knopf
+  await expect(page.locator('.swagger-ui .topbar a.av-back')).toHaveCount(1);
+  expect(await logo.getAttribute('href')).toBeNull();
   await expect(page.getByText(/fastify/i)).toHaveCount(0);
   await expect(page.locator('.swagger-ui .topbar .dark-mode-toggle')).toBeHidden();
-  // lesbar auf der hellen Kopfleiste, nicht im Weiß der Swagger-Vorgabe
+  // keine Beschreibung der API, Kennung als Klartext erklärt
+  await expect(page.locator('.swagger-ui .info')).not.toContainText(/Read access|EN 1822\d|Representations/);
+  await page.locator('.opblock-summary', { hasText: '/v1/dpps/{dppId}' }).click();
+  await expect(page.locator('.parameters')).toContainText('https://viewer.example.org/dpp?itemId=4711');
+  await expect(page.locator('.parameters')).not.toContainText('%3A');
+  // Knopf gefüllt grün mit weißer Schrift, Kopfleiste weiß, auch im Dunkelmodus
   const back = page.getByRole('link', { name: 'Back to the viewer' });
-  await expect(back).toHaveCSS('color', 'rgb(27, 29, 38)');
+  const topbar = page.locator('.swagger-ui .topbar');
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.reload();
+    if (colorScheme === 'dark') await expect(page.locator('html')).toHaveClass(/dark-mode/);
+    await expect(back).toHaveCSS('background-color', 'rgb(0, 165, 135)');
+    await expect(back).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(topbar).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
   await back.click();
   await expect(page).toHaveURL(/:\d+\/$/);
 

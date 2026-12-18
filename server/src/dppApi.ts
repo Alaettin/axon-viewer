@@ -7,8 +7,8 @@ import type { ConfigStore } from './store';
 /**
  * DPP-API nach EN 18222:2026, die drei unbedingten Pflichtaufrufe aus Abschnitt 4.1 mit den REST-Pfaden
  * aus 8.2. Der Pass entsteht wie in der DPP-Ansicht der App aus Axon Core und der veröffentlichten
- * Konfiguration, kompakt (EN 18223, 5.2.2) oder voll (Anhang A). Die Texte der Doku nennen bewusst
- * keine Abschnitte; die Fundstellen stehen hier im Code.
+ * Konfiguration, kompakt (EN 18223, 5.2.2) oder voll (Anhang A). Die Doku hat keine Beschreibung der
+ * API und nennt weder Normen noch Abschnitte; die Fundstellen stehen hier im Code.
  */
 
 type StatusCode = 'ClientErrorBadRequest' | 'ClientErrorResourceNotFound' | 'ServerInternalError' | 'ServerErrorBadGateway';
@@ -44,20 +44,6 @@ function sameId(a: string, b: string): boolean {
   };
   return !!a && n(a) === n(b);
 }
-
-/** Beschreibung der API auf der Swagger-Seite; nennt die Normen einmal, ohne Abschnitte. */
-export const API_DESCRIPTION = [
-  'Read access to the digital product passports (DPP) published by this Axon Viewer.',
-  'The API implements the mandatory read operations of EN 18222 and returns passports in the data format of EN 18223.',
-  "Each passport is assembled on request from the product's asset administration shell and the published viewer configuration.",
-  '',
-  '**Representations**',
-  '',
-  '- `compressed` (default): each data element appears under its identifier with its value only.',
-  '- `full`: each data element also states its type, its dictionary reference and its data type. Nested content is listed under `elements`, data types use XML Schema notation such as `xs:string`.',
-  '',
-  'Errors are returned as a result object with one or more messages.',
-].join('\n');
 
 const resultSchema = {
   type: 'object',
@@ -200,7 +186,7 @@ export async function dppApi(app: FastifyInstance, { store, fetchImpl }: DppApiO
         params: {
           type: 'object',
           required: ['dppId'],
-          properties: { dppId: { type: 'string', description: 'Passport identifier, URL-encoded, e.g. `https%3A%2F%2Fviewer.example.org%2Fdpp%3FitemId%3D4711`' } },
+          properties: { dppId: { type: 'string', description: 'Passport identifier, for example `https://viewer.example.org/dpp?itemId=4711`. Enter it as plain text; it is URL-encoded in the request path.' } },
         },
         querystring: representationQuery,
         response: { 200: { ...passportSchema, description: 'The passport' }, ...errors },
@@ -223,7 +209,7 @@ export async function dppApi(app: FastifyInstance, { store, fetchImpl }: DppApiO
         params: {
           type: 'object',
           required: ['productId'],
-          properties: { productId: { type: 'string', description: 'Unique product identifier, URL-encoded, e.g. `https%3A%2F%2Fviewer.example.org%2F4711`' } },
+          properties: { productId: { type: 'string', description: 'Unique product identifier, for example `https://viewer.example.org/4711`. Enter it as plain text; it is URL-encoded in the request path.' } },
         },
         querystring: representationQuery,
         response: { 200: { ...passportSchema, description: 'The current version of the passport' }, ...errors },

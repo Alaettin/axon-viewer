@@ -3,8 +3,9 @@ import type { FastifySwaggerUiOptions } from '@fastify/swagger-ui';
 import { defaultPocBanner, POC_BANNER_DEFAULT_TEXT } from '@axon-viewer/shared';
 
 /**
- * Aussehen der Swagger-Seite: AXON-Logo mit Link zum Viewer statt Fastify, ein Rückweg in der Kopfleiste
- * und die Hinweisleiste wie im Viewer, solange sie im Backoffice eingeschaltet ist.
+ * Aussehen der Swagger-Seite: AXON-Logo statt Fastify (ohne Link), rechts der Knopf zurück zum Viewer
+ * und die Hinweisleiste wie im Viewer, solange sie im Backoffice eingeschaltet ist. Die Kopfleiste
+ * bleibt auch im Dunkelmodus von Swagger hell, sonst verschwinden Logo und Knopf.
  *
  * Die Dateien kommen aus web/. Der Pfad gilt aus server/src (Tests) wie aus server/dist (Bündel), beide
  * liegen zwei Ebenen unter dem Repo; das Docker-Bild enthält das ganze Repo.
@@ -17,14 +18,18 @@ export const BACK_LABEL = 'Back to the viewer';
 const css = `
 .swagger-ui .topbar { background: #fff; border-bottom: 1px solid #e3e5ea; padding: 12px 0; }
 .swagger-ui .topbar .topbar-wrapper { display: flex; flex-direction: row; align-items: center; gap: 16px; }
-.swagger-ui .topbar .topbar-wrapper > a.link { flex: none; max-width: none; }
+/* Swagger färbt die Kopfleiste im Dunkelmodus dunkel (html.dark-mode .swagger-ui .topbar); gleiche Spezifität, steht danach */
+html.dark-mode .swagger-ui .topbar { background: #fff; border-bottom-color: #e3e5ea; }
+.swagger-ui .topbar .topbar-wrapper > a.link { flex: none; max-width: none; pointer-events: none; cursor: default; }
 .swagger-ui .topbar .topbar-wrapper > a.link img { height: 32px; width: auto; display: block; }
 /* Eingabe der Spezifikations-URL und Dunkelmodus passen nicht zur hellen Kopfleiste */
 .swagger-ui .topbar .download-url-wrapper, .swagger-ui .topbar .dark-mode-toggle { display: none; }
-.swagger-ui .topbar .topbar-wrapper a.av-back { flex: none; max-width: none; margin-left: auto; display: inline-flex; align-items: center;
-  padding: 8px 14px; border: 1px solid #d4d7de; border-radius: 6px; color: #1b1d26; font: 600 14px/1.2 sans-serif; text-decoration: none; }
-.swagger-ui .topbar .topbar-wrapper a.av-back:hover { background: #f3f4f6; }
-.swagger-ui .topbar .topbar-wrapper a.av-back:focus-visible { outline: 2px solid #1b1d26; outline-offset: 2px; }
+.swagger-ui .topbar .topbar-wrapper a.av-back { flex: none; max-width: none; margin-left: auto; display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 18px; border-radius: 999px; background: #00a587; color: #fff; font: 700 14px/1.2 sans-serif; text-decoration: none;
+  transition: background 150ms ease; }
+.swagger-ui .topbar .topbar-wrapper a.av-back svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
+.swagger-ui .topbar .topbar-wrapper a.av-back:hover { background: #00846d; }
+.swagger-ui .topbar .topbar-wrapper a.av-back:focus-visible { outline: 3px solid rgba(28, 93, 179, 0.5); outline-offset: 2px; }
 .av-poc { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; padding: 6px 16px;
   background: #f5a400; color: #1b1d26; font: 700 13px/1.3 sans-serif; text-align: center; }
 .av-poc svg { flex: none; width: 18px; height: 18px; fill: currentColor; }
@@ -32,6 +37,8 @@ const css = `
 
 /** Warndreieck wie im Viewer (mdiAlertOutline) */
 const ALERT_ICON = 'M12,2L1,21H23M12,6L19.53,19H4.47M11,10V14H13V10M11,16V18H13V16';
+/** Pfeil nach links (mdiArrowLeft) */
+const ARROW_ICON = 'M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z';
 
 const js = `(function () {
   var DEFAULT_TEXT = ${JSON.stringify(POC_BANNER_DEFAULT_TEXT)};
@@ -56,18 +63,13 @@ const js = `(function () {
     observer.observe(document.documentElement, { childList: true, subtree: true });
   }
 
-  // Kopfleiste: das Logo führt zum Viewer, rechts steht der Rückweg
+  // Kopfleiste: das Logo ist nur Bild (ohne logo.href in den Optionen hat a.link kein Ziel); zurück geht es über den Knopf rechts
   whenPresent('#swagger-ui .topbar .topbar-wrapper', function (bar) {
-    var logo = bar.querySelector('a.link');
-    if (logo) {
-      logo.href = '/';
-      logo.removeAttribute('target');
-      logo.setAttribute('aria-label', 'Axon Viewer');
-    }
     var back = document.createElement('a');
     back.className = 'av-back';
     back.href = '/';
-    back.textContent = ${JSON.stringify(BACK_LABEL)};
+    back.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ARROW_ICON}"/></svg><span></span>';
+    back.querySelector('span').textContent = ${JSON.stringify(BACK_LABEL)};
     bar.appendChild(back);
   });
 
@@ -94,7 +96,7 @@ const js = `(function () {
 export function swaggerUiOptions(): FastifySwaggerUiOptions {
   return {
     routePrefix: '/swagger',
-    logo: { type: 'image/svg+xml', content: fromRepo('web/src/assets/ds/axon-logo.svg'), href: '/', target: '_self' },
+    logo: { type: 'image/svg+xml', content: fromRepo('web/src/assets/ds/axon-logo.svg') },
     theme: {
       title: SWAGGER_TITLE,
       css: [{ filename: 'axon.css', content: css }],

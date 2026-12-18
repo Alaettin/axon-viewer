@@ -374,7 +374,6 @@ describe('DPP-API (EN 18222) und Swagger', () => {
     expect(res.body).toContain('<title>Axon Viewer · DPP API</title>');
     expect(res.body).toContain('theme/axon.js');
     const init = (await app.inject({ method: 'GET', url: '/swagger/static/swagger-initializer.js' })).body;
-    expect(init).toContain("img.href = '/'");
     const logo = Buffer.from(/data:image\/svg\+xml;base64,([^']+)/.exec(init)![1]!, 'base64').toString();
     expect(logo).not.toMatch(/fastify/i);
     expect(logo).toContain('<svg');
@@ -382,10 +381,16 @@ describe('DPP-API (EN 18222) und Swagger', () => {
     expect(theme.statusCode).toBe(200);
     expect(theme.body).toContain('Back to the viewer');
     expect(theme.body).toContain('banner.enabled');
+    // Logo ohne Link (kein img.href = '/' mit eigenem Ziel); Kopfleiste auch im Dunkelmodus hell
+    expect(init).not.toContain("img.href = '/'");
+    const css = (await app.inject({ method: 'GET', url: '/swagger/static/theme/axon.css' })).body;
+    expect(css).toMatch(/html\.dark-mode \.swagger-ui \.topbar \{ background: #fff/);
   });
 
-  it('nennt in der API-Doku keine Normabschnitte und keine Kapitelnummern', async () => {
+  it('API-Doku ohne Beschreibung, ohne Normen und Kapitelnummern, Kennungen als Klartext erklärt', async () => {
     const doc = (await app.inject({ method: 'GET', url: '/swagger/json' })).json<Record<string, unknown>>();
+    expect((doc.info as Record<string, unknown>).description).toBeUndefined();
+    expect(JSON.stringify(doc.paths)).not.toContain('%3A');
     const texts: string[] = [];
     const walk = (v: unknown, key = ''): void => {
       if (key === 'examples' || key === 'example') return;
@@ -395,9 +400,9 @@ describe('DPP-API (EN 18222) und Swagger', () => {
     };
     walk(doc);
     expect(texts.length).toBeGreaterThan(10);
-    // Zahlen wie 4.2 oder 7.2 sind Abschnitte; Normnamen höchstens in der einen Beschreibung der API
+    // Zahlen wie 4.2 oder 7.2 sind Abschnitte; Normnamen nirgends
     expect(texts.filter((t) => /\b\d+\.\d+\b/.test(t.replace(/\d+\.\d+\.\d+/g, '')))).toEqual([]);
-    expect(texts.filter((t) => /EN 1822\d/.test(t))).toHaveLength(1);
+    expect(texts.filter((t) => /EN 1822\d/.test(t))).toEqual([]);
   });
 
   it('ReadDPPById liefert den Pass aus dem Backoffice: Kopf und Inhalte unter ihrer Kennung', async () => {
