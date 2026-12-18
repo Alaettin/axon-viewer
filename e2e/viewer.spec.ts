@@ -118,13 +118,13 @@ test('Kopf Bühne: QR-Code mit ID-Link (Asset-ID) unter dem Bild, Klick kopiert 
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://viewer-rc.test.dti.neoception.dev/at/VNDP77EV202504291');
   // rc liefert für dieses Asset 204 auf den Thumbnail-Aufruf, also Platzhalter
   await expect(page.locator('.hero__picture [data-test="product-placeholder"]')).toHaveAttribute('aria-label', 'Kein Produktbild verfügbar', { timeout: 60_000 });
-  await expect(page.locator('[data-test=download]')).toHaveText('Asset herunterladen');
+  await expect(page.locator('[data-test=download]')).toHaveText('Produkt herunterladen');
 });
 
 test('Kopfleiste ohne Suchfeld (Business und Experte), mobil ohne Scannen, Sprache rechts', async ({ page }) => {
   for (const path of [`/${ITEM}/business`, `/${ITEM}/experte`]) {
     await page.goto(path);
-    await expect(page.locator('header .seg[aria-current=page]')).toHaveText(path.endsWith('experte') ? 'AAS-Experte' : 'Business');
+    await expect(page.locator('header .seg[aria-current=page]')).toHaveText(path.endsWith('experte') ? 'AAS' : 'Business');
     await expect(page.locator('header .lang')).toBeVisible();
     await expect(page.locator('header [role=search], header input')).toHaveCount(0);
     // Sprache steht am rechten Rand des Inhalts (1440 breit, 32 px Innenabstand)
@@ -151,7 +151,7 @@ test('mobil: Ansichtswahl über den Knopf links vom Logo statt Tabs', async ({ p
   await expect(btn).toHaveAttribute('aria-expanded', 'false');
   await btn.click();
   const menu = page.locator('[data-test=view-menu]');
-  await expect(menu.getByRole('link')).toHaveText(['Business', 'AAS-Experte']);
+  await expect(menu.getByRole('link')).toHaveText(['Business', 'AAS']);
   await expect(menu.locator('[aria-current=page]')).toHaveText('Business');
   await expect(menu.getByRole('link', { name: 'Business' })).toBeFocused();
   // Esc schließt und gibt den Fokus an den Knopf zurück
@@ -165,11 +165,11 @@ test('mobil: Ansichtswahl über den Knopf links vom Logo statt Tabs', async ({ p
   await expect(menu).toHaveCount(0);
   // Wahl wechselt die Ansicht und schließt das Menü
   await btn.click();
-  await menu.getByRole('link', { name: 'AAS-Experte' }).click();
+  await menu.getByRole('link', { name: 'AAS', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/${ITEM}/experte$`));
   await expect(menu).toHaveCount(0);
   await btn.click();
-  await expect(menu.locator('[aria-current=page]')).toHaveText('AAS-Experte');
+  await expect(menu.locator('[aria-current=page]')).toHaveText('AAS');
 });
 
 test('Kachelkopf zeigt nur Titel: kein Untertitel, keine Anzahl rechts', async ({ page }) => {
@@ -311,9 +311,69 @@ test('ohne Spezialkachel erscheinen alle Daten, kein Sprung in die Experten-Ansi
   await expect(units.locator('.tree__row')).toHaveCount(5);
   await expect(units).toContainText('Spannung');
   await expect(page.locator('main a[href*="/experte"]')).toHaveCount(0);
+  // generische Kachel: kein Umschalter
+  await expect(units.locator('[data-test=tile-view]')).toHaveCount(0);
+  // Spezialkachel: Umschalter Übersicht / Alle Daten im Kopf, die Kachel bleibt dabei offen
   const np = page.locator('.np');
-  await np.locator('[data-test=all-data]').click();
-  await expect(np.locator('[data-test=submodel-tree]').first()).toContainText(ITEM);
+  const view = np.locator('[data-test=tile-view]');
+  await expect(view.getByRole('button', { name: 'Übersicht' })).toHaveAttribute('aria-pressed', 'true');
+  await view.getByRole('button', { name: 'Alle Daten' }).click();
+  await expect(np.locator('[data-test=tile-toggle]')).toHaveAttribute('aria-expanded', 'true');
+  await expect(np.locator('[data-test=tile-all-data] [data-test=submodel-tree]').first()).toContainText(ITEM);
+  await expect(np.locator('.ts__overview')).toBeHidden();
+  await view.getByRole('button', { name: 'Übersicht' }).click();
+  await expect(np.locator('[data-test=tile-all-data]')).toHaveCount(0);
+  await expect(np.locator('.ts__overview')).toBeVisible();
+  await expect(np.locator('[data-test=tile-toggle]')).toHaveAttribute('aria-expanded', 'true');
+  // zugeklappt: kein Umschalter
+  await np.locator('[data-test=tile-toggle]').click();
+  await expect(view).toHaveCount(0);
+  // mobil: nur Symbole, kein seitlicher Überlauf
+  await page.setViewportSize({ width: 390, height: 844 });
+  await np.locator('[data-test=tile-toggle]').click();
+  await expect(view.locator('.ts__view-text').first()).toBeHidden();
+  await expect(view.getByRole('button', { name: 'Alle Daten' })).toBeVisible();
+  expect(await page.evaluate(() => (window.scrollTo(500, window.scrollY), window.scrollX))).toBe(0);
+});
+
+test('Alle aufklappen und zuklappen: Liste in Business und DPP, im Bedarfsmodus lädt es nach', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/ansichten');
+  let saved = savedWith(page, '"loading":"onDemand"');
+  await page.locator('[data-test=loading-mode]').getByText('Beim Aufklappen', { exact: true }).click();
+  await saved;
+  await publish(page);
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.hero__title')).toBeVisible();
+  const all = page.locator('[data-test=expand-all]');
+  const units = page.locator('[data-test=submodel-tile][data-submodel=US11381_Units]');
+  await expect(units).toHaveAttribute('data-state', 'idle');
+  await expect(all).toHaveAttribute('aria-label', 'Alle aufklappen');
+  await all.click();
+  await expect(page.locator('[data-test=tile-toggle][aria-expanded=false]')).toHaveCount(0);
+  await expect(units.locator('.tree__row')).toHaveCount(5);
+  await expect(all).toHaveAttribute('aria-label', 'Alle zuklappen');
+  await all.click();
+  await expect(page.locator('[data-test=tile-toggle][aria-expanded=true]')).toHaveCount(0);
+  await expect(all).toHaveAttribute('aria-label', 'Alle aufklappen');
+  // Kacheldarstellung: kein Knopf
+  await page.locator('[data-test=layout-tiles]').click();
+  await expect(all).toHaveCount(0);
+  await page.locator('[data-test=layout-list]').click();
+  // zurück auf sofort laden
+  await page.goto('/backoffice/ansichten');
+  saved = savedWith(page, '"loading":"eager"');
+  await page.locator('[data-test=loading-mode]').getByText('Sofort', { exact: true }).click();
+  await saved;
+  await publish(page);
+});
+
+test('AXON-Logo: Kopfleiste und Fußzeile zeigen es ohne Rand, mindestens 27 und 24 px hoch', async ({ page }) => {
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('.hero__title')).toBeVisible();
+  const head = page.locator('header .viewer-logo img').first();
+  expect((await head.boundingBox())!.height).toBeGreaterThanOrEqual(27);
+  expect((await page.locator('[data-test=powered-by-axon] img').first().boundingBox())!.height).toBeGreaterThanOrEqual(24);
 });
 
 test('Experten-Ansicht zeigt Baum, Details und die echte Antwort der Instanz', async ({ page }) => {
@@ -330,14 +390,14 @@ test('Experten-Ansicht zeigt Baum, Details und die echte Antwort der Instanz', a
 test('Experten-Ansicht abschalten entfernt Umschalter und Route', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/ansichten');
-  await page.getByRole('switch', { name: /AAS-Experten-Ansicht/ }).click();
+  await page.getByRole('switch', { name: /AAS-Ansicht/ }).click();
   await expect(page.getByRole('switch', { name: /Business-Ansicht/ })).toBeDisabled();
   // Standardansicht kann keine abgeschaltete Ansicht sein
-  await expect(page.locator('[data-test=default-view]').getByRole('radio', { name: 'AAS-Experte' })).toBeDisabled();
+  await expect(page.locator('[data-test=default-view]').getByRole('radio', { name: 'AAS', exact: true })).toBeDisabled();
   await publish(page);
   await page.goto(`/${ITEM}`);
   await expect(page.locator('.hero__serial-value')).toHaveText(ITEM);
-  await expect(page.getByRole('link', { name: 'AAS-Experte' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'AAS', exact: true })).toHaveCount(0);
   await page.goto(`/${ITEM}/experte`);
   await expect(page).toHaveURL(new RegExp(`/${ITEM}$`));
 });
@@ -490,10 +550,10 @@ test('Backoffice hat einen Sprachumschalter', async ({ page }) => {
 test('Standardansicht Experte: /<ItemID> zeigt die Experten-Ansicht, Business bleibt erreichbar', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/ansichten');
-  const expert = page.getByRole('switch', { name: /AAS-Experten-Ansicht/ });
+  const expert = page.getByRole('switch', { name: /AAS-Ansicht/ });
   if ((await expert.getAttribute('aria-checked')) !== 'true') await expert.click();
   const saved = savedWith(page, '"default":"expert"');
-  await page.locator('[data-test=default-view]').getByRole('radio', { name: 'AAS-Experte' }).click();
+  await page.locator('[data-test=default-view]').getByRole('radio', { name: 'AAS', exact: true }).click();
   await saved;
   await publish(page);
   await page.goto(`/${ITEM}`);
@@ -557,9 +617,19 @@ test('Laden beim Aufklappen: erst nur Kopfquellen, der Rest beim Öffnen; Entwic
   const units = page.locator('[data-test=submodel-tile][data-submodel=US11381_Units]');
   const toggle = units.locator('[data-test=tile-toggle]');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(units).toContainText('Noch nicht geladen');
+  // nicht geladen: ausgegraut statt Text; der Text steht nur für Screenreader da
+  await expect(units).toHaveAttribute('data-state', 'idle');
+  await expect(units.locator('.ts__state')).toHaveCount(0);
+  await expect(units.locator('.sr')).toHaveText('Noch nicht geladen');
+  const bg = (l: typeof units) => l.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await page.mouse.move(0, 0);
+  await expect.poll(() => bg(units)).toBe('rgb(247, 247, 248)');
   await toggle.click();
   await expect(units.locator('.tree__row')).toHaveCount(5);
+  await expect(units).toHaveAttribute('data-state', 'ready');
+  await page.mouse.move(0, 0);
+  await toggle.blur();
+  await expect.poll(() => bg(units)).toBe('rgb(255, 255, 255)');
   await openDevPanel(page);
   await page.locator('[data-test=dev-tab-calls]').click();
   await expect(calls.filter({ hasText: 'Kachel aufgeklappt' })).toHaveCount(1);
@@ -749,7 +819,7 @@ test('DPP aus dem Backoffice: Angaben für alle Assets, Kennungen aus dem Asset,
   const text = await dppText(page);
   for (const word of ['Teilmodell', 'semanticId', 'AAS']) expect(text).not.toContain(word);
   // dritter Reiter, aktiv
-  await expect(page.locator('header .seg')).toHaveText(['Business', 'AAS-Experte', 'DPP']);
+  await expect(page.locator('header .seg')).toHaveText(['Business', 'AAS', 'DPP']);
   await expect(page.locator('header .seg[aria-current=page]')).toHaveText('DPP');
   // Kennung des Passes als Adresse
   await page.goto(`/dpp?itemId=${ITEM}`);
@@ -759,7 +829,7 @@ test('DPP aus dem Backoffice: Angaben für alle Assets, Kennungen aus dem Asset,
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('[data-test=view-menu-btn]').click();
   const menu = page.locator('[data-test=view-menu]');
-  await expect(menu.locator('a')).toHaveText(['Business', 'AAS-Experte', 'DPP']);
+  await expect(menu.locator('a')).toHaveText(['Business', 'AAS', 'DPP']);
   await expect(menu.locator('a[aria-current=page]')).toHaveText('DPP');
 });
 
@@ -786,6 +856,13 @@ test('DPP aus dem Teilmodell: Angaben und Inhalte je Asset', async ({ page, cont
   await expect(stack.locator('> *')).toHaveCount(2);
   await expect(stack).toContainText('Dokumentation');
   await expect(stack.locator('[data-submodel=DppMetadata]')).toHaveCount(0);
+  // Alle zuklappen und wieder aufklappen auch in DPP
+  const all = page.locator('[data-test=expand-all]');
+  await expect(all).toHaveAttribute('aria-label', 'Alle zuklappen');
+  await all.click();
+  await expect(stack.locator('[data-test=tile-toggle][aria-expanded=true]')).toHaveCount(0);
+  await all.click();
+  await expect(stack.locator('[data-test=tile-toggle][aria-expanded=false]')).toHaveCount(0);
 });
 
 test('DPP aus dem Teilmodell, Asset ohne Pass: Hinweis; danach DPP wieder aus', async ({ page }) => {

@@ -3,7 +3,6 @@
 import { useI18n } from 'vue-i18n';
 import type { TileVariants } from '@axon-viewer/shared';
 import TileShell from './TileShell.vue';
-import AllData from './AllData.vue';
 import TechnicalKeyfigures from './technical/TechnicalKeyfigures.vue';
 import TechnicalTable from './technical/TechnicalTable.vue';
 import type { StandardModel } from '../../domain/standardModel';
@@ -15,6 +14,7 @@ const { t } = useI18n();
 
 <template>
   <TileShell
+    :all-data="technical.tree"
     v-bind="$attrs"
     class="td"
     special
@@ -23,6 +23,5 @@ const { t } = useI18n();
   >
     <TechnicalTable v-if="variant === 'table'" :technical="technical" />
     <TechnicalKeyfigures v-else :technical="technical" />
-    <AllData :nodes="technical.tree" />
   </TileShell>
 </template>

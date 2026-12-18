@@ -3,7 +3,6 @@
 import { useI18n } from 'vue-i18n';
 import type { TileVariants } from '@axon-viewer/shared';
 import TileShell from './TileShell.vue';
-import AllData from './AllData.vue';
 import CarbonBar from './carbon/CarbonBar.vue';
 import CarbonPanel from './carbon/CarbonPanel.vue';
 import type { StandardModel } from '../../domain/standardModel';
@@ -15,6 +14,7 @@ const { t } = useI18n();
 
 <template>
   <TileShell
+    :all-data="carbon.tree"
     v-bind="$attrs"
     class="co2"
     special
@@ -23,6 +23,5 @@ const { t } = useI18n();
   >
     <CarbonPanel v-if="variant === 'panel'" :carbon="carbon" />
     <CarbonBar v-else :carbon="carbon" />
-    <AllData :nodes="carbon.tree" />
   </TileShell>
 </template>

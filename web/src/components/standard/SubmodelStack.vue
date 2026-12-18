@@ -3,7 +3,7 @@
  * Die Bereiche unter dem Kopf: eine Kachel je Teilmodell, Spezialkacheln für die bekannten Arten.
  * Business und DPP zeigen dieselbe Liste; das Auf- und Zuklappen merkt sich die Liste selbst.
  */
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { LayoutKind, TileKind, ViewerConfig } from '@axon-viewer/shared';
 import NameplateTile from './NameplateTile.vue';
@@ -39,6 +39,13 @@ function setOpen(e: TileEntry, open: boolean) {
   openState.value = { ...openState.value, [e.id]: open };
   if (open) emit('request', e.id);
 }
+/** Für „Alle auf-/zuklappen“: Aufklappen fordert wie ein einzelner Klick die noch nicht geladenen Teilmodelle an */
+const allOpen = computed(() => props.tiles.length > 0 && props.tiles.every(isOpen));
+function setAll(open: boolean) {
+  openState.value = Object.fromEntries(props.tiles.map((e) => [e.id, open]));
+  if (open) for (const e of props.tiles) emit('request', e.id);
+}
+defineExpose({ allOpen, setAll });
 
 const KIND_TITLE: Record<TileKind, string> = { nameplate: 'standard.nameplate.title', technical: 'standard.technical.title', handover: 'standard.documents.title', carbon: 'standard.carbon.title' };
 const pendingTitle = (e: TileEntry) => e.other?.title ?? (e.kind ? t(KIND_TITLE[e.kind]) : humanize(e.name));

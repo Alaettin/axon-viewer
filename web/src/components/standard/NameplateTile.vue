@@ -4,7 +4,6 @@ import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { TileVariants } from '@axon-viewer/shared';
 import TileShell from './TileShell.vue';
-import AllData from './AllData.vue';
 import NameplateCard from './nameplate/NameplateCard.vue';
 import NameplateSheet from './nameplate/NameplateSheet.vue';
 import type { StandardModel } from '../../domain/standardModel';
@@ -17,6 +16,7 @@ const logoFailed = ref(false);
 
 <template>
   <TileShell
+    :all-data="nameplate.tree"
     v-bind="$attrs"
     class="np"
     special
@@ -28,7 +28,6 @@ const logoFailed = ref(false);
     </template>
     <NameplateSheet v-if="variant === 'sheet'" :nameplate="nameplate" />
     <NameplateCard v-else :nameplate="nameplate" />
-    <AllData :nodes="nameplate.tree" />
   </TileShell>
 </template>
 

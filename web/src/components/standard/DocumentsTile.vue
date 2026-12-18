@@ -3,7 +3,6 @@
 import { useI18n } from 'vue-i18n';
 import type { TileVariants } from '@axon-viewer/shared';
 import TileShell from './TileShell.vue';
-import AllData from './AllData.vue';
 import DocumentsGrouped from './documents/DocumentsGrouped.vue';
 import DocumentsLibrary from './documents/DocumentsLibrary.vue';
 import DocumentsFeatured from './documents/DocumentsFeatured.vue';
@@ -16,6 +15,7 @@ const { t } = useI18n();
 
 <template>
   <TileShell
+    :all-data="documents.tree"
     id="dokumente"
     v-bind="$attrs"
     class="docs"
@@ -26,6 +26,5 @@ const { t } = useI18n();
     <DocumentsLibrary v-if="variant === 'library'" :documents="documents" />
     <DocumentsFeatured v-else-if="variant === 'featured'" :documents="documents" />
     <DocumentsGrouped v-else :documents="documents" />
-    <AllData :nodes="documents.tree" />
   </TileShell>
 </template>

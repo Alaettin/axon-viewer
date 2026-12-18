@@ -67,7 +67,7 @@ onBeforeUnmount(() => (menuOpen.value = false));
   <!-- Desktop -->
   <header v-if="!mobile" class="vh">
     <div class="vh__inner" :class="{ 'is-expert': active === 'expert' }">
-      <ViewerLogo :height="active === 'expert' ? 34 : 36" />
+      <ViewerLogo :height="active === 'expert' ? 34 : 36" :axon-height="27" />
       <nav v-if="showNav" :aria-label="t('common.views')" class="seg-group">
         <router-link v-for="e in entries" :key="e.kind" class="seg" :to="{ name: e.route, params: { itemId } }" :aria-current="active === e.kind ? 'page' : undefined">{{ e.label }}</router-link>
       </nav>
@@ -95,7 +95,7 @@ onBeforeUnmount(() => (menuOpen.value = false));
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiMenu" /></svg>
       </button>
-      <ViewerLogo :height="30" />
+      <ViewerLogo :height="30" :axon-height="23" />
       <AvBadge v-if="active === 'expert' && online !== null && online !== undefined" :tone="online ? 'success' : 'critical'" dot>{{ online ? t('common.online') : t('common.offline') }}</AvBadge>
       <div class="vhm__end">
         <LangSwitch />

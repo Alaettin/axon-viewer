@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { mdiFormatListBulleted, mdiViewGridOutline } from '@mdi/js';
@@ -9,6 +9,7 @@ import ViewerFooter from '../components/viewer/ViewerFooter.vue';
 import StatePanel from '../components/viewer/StatePanel.vue';
 import ProductHero from '../components/standard/ProductHero.vue';
 import SubmodelStack from '../components/standard/SubmodelStack.vue';
+import ExpandAll from '../components/standard/ExpandAll.vue';
 import keyvisual from '../assets/ds/keyvisual.svg';
 import { uploadUrl } from '../api/viewerApi';
 import { useAsset } from '../composables/useAsset';
@@ -32,6 +33,7 @@ const { downloading, downloadAasx, copyAssetId } = useAssetActions(api, itemId);
 const { layout: chosenLayout, offered, setLayout } = useLayout(config);
 /* Mobil gibt es nur die Liste; die Wahl am Desktop bleibt gemerkt */
 const layout = computed(() => (mobile.value ? 'list' : chosenLayout.value));
+const stack = ref<InstanceType<typeof SubmodelStack> | null>(null);
 
 /* Solange eine Kopfquelle lädt, zeigt der Kopf Platzhalter statt idShort oder Item-ID */
 const pending = computed(() => headerPending(results.value, config.value.header));
@@ -145,11 +147,14 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
             <span class="eyebrow">{{ sectionHead.eyebrow }}</span>
             <h2 class="main__title">{{ sectionHead.title }}</h2>
           </div>
+          <div class="main__tools">
+          <ExpandAll v-if="layout === 'list' && tiles.length > 1 && stack" :all-open="stack.allOpen" @toggle="stack.setAll($event)" />
           <div v-if="!mobile && offered.length > 1" class="layout-switch" role="group" :aria-label="t('standard.layout.label')">
             <button v-for="k in offered" :key="k" type="button" :aria-pressed="layout === k" :data-test="`layout-${k}`" :title="t(`standard.layout.${k}`)" @click="setLayout(k)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="k === 'tiles' ? mdiViewGridOutline : mdiFormatListBulleted" /></svg>
               <span>{{ t(`standard.layout.${k}`) }}</span>
             </button>
+          </div>
           </div>
         </div>
 
@@ -160,7 +165,7 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
           <span v-if="progress.failed" class="status__failed">{{ t('state.submodelFailed', { count: progress.failed }, progress.failed) }}</span>
         </div>
 
-        <SubmodelStack :tiles="tiles" :model="model" :config="config" :layout="layout" :on-demand="onDemand" :item-id="itemId" @request="asset.request" @retry="asset.retry" />
+        <SubmodelStack ref="stack" :tiles="tiles" :model="model" :config="config" :layout="layout" :on-demand="onDemand" :item-id="itemId" @request="asset.request" @retry="asset.retry" />
       </main>
     </template>
 
@@ -218,6 +223,11 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 16px;
+}
+.main__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .main__titles {
   display: flex;

@@ -50,7 +50,7 @@ const desktop = computed(() => props.device === 'desktop');
           <span class="pv__link">{{ t('backoffice.branding.previewAllDocs') }}</span>
         </div>
       </div>
-      <div v-if="poweredBy" class="pv__foot"><PoweredBy :height="14" /></div>
+      <div v-if="poweredBy" class="pv__foot"><PoweredBy :height="10" /></div>
     </div>
   </div>
 </template>

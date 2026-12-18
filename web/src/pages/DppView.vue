@@ -3,7 +3,7 @@
  * /<ItemID>/dpp: digitaler Produktpass nach IDTA 02099-1. Oben die Angaben des Passes,
  * darunter seine Inhalte als Bereiche wie in Business, immer als Liste.
  */
-import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { resolveIdDomain } from '@axon-viewer/shared';
@@ -12,6 +12,7 @@ import ViewerFooter from '../components/viewer/ViewerFooter.vue';
 import StatePanel from '../components/viewer/StatePanel.vue';
 import DppPassport from '../components/dpp/DppPassport.vue';
 import SubmodelStack from '../components/standard/SubmodelStack.vue';
+import ExpandAll from '../components/standard/ExpandAll.vue';
 import { useAsset } from '../composables/useAsset';
 import { useAssetActions } from '../composables/useAssetActions';
 import { devState } from '../stores/devState';
@@ -22,6 +23,7 @@ import { dppFromConfig, dppFromSubmodel, inContent, isDppMetadataHint, type DppM
 
 const route = useRoute();
 const { t, locale } = useI18n();
+const stack = ref<InstanceType<typeof SubmodelStack> | null>(null);
 const itemId = computed(() => String(route.params.itemId ?? ''));
 
 /* Inhalte des Passes; bei der Quelle Teilmodell erst bekannt, wenn es geladen ist */
@@ -142,14 +144,17 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
       <DppPassport :meta="meta" :title="title" @copy="copyAssetId" />
 
       <main class="main">
-        <h2 class="main__title">{{ t('dpp.contents') }}</h2>
+        <div class="main__head">
+          <h2 class="main__title">{{ t('dpp.contents') }}</h2>
+          <ExpandAll v-if="tiles.length > 1 && stack" :all-open="stack.allOpen" @toggle="stack.setAll($event)" />
+        </div>
         <div class="status" aria-live="polite">
           <span v-if="loadingParts" class="status__pill" data-test="progress">
             <span class="status__spin" />{{ t('state.loadingSubmodels', { done: progress.done, total: progress.total }) }}
           </span>
           <span v-if="progress.failed" class="status__failed">{{ t('state.submodelFailed', { count: progress.failed }, progress.failed) }}</span>
         </div>
-        <SubmodelStack v-if="tiles.length" :tiles="tiles" :model="model" :config="config" layout="list" :on-demand="false" :item-id="itemId" data-test="dpp-contents" @request="asset.request" @retry="asset.retry" />
+        <SubmodelStack v-if="tiles.length" ref="stack" :tiles="tiles" :model="model" :config="config" layout="list" :on-demand="false" :item-id="itemId" data-test="dpp-contents" @request="asset.request" @retry="asset.retry" />
         <p v-else class="empty__text" data-test="dpp-no-content">{{ t('dpp.noContent') }}</p>
       </main>
     </template>
@@ -198,8 +203,15 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
   padding: 40px 32px 96px;
   box-sizing: border-box;
 }
+.main__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
 .main__title {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 30px;
   line-height: 1.15;
   font-weight: var(--av-heading-weight);

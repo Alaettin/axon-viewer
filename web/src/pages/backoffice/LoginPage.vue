@@ -84,7 +84,7 @@ async function submit() {
   gap: 16px;
 }
 .login__logo {
-  height: 32px;
+  height: 18px;
   width: auto;
 }
 .login__tag {

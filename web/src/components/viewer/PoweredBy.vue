@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n';
 import axonLogo from '../../assets/ds/axon-logo.svg';
 
 /** „Powered by“ mit dem AXON-Logo aus der Kopfleiste, unabhängig vom Kundenlogo. */
-withDefaults(defineProps<{ height?: number; onDark?: boolean }>(), { height: 32, onDark: false });
+withDefaults(defineProps<{ height?: number; onDark?: boolean }>(), { height: 24, onDark: false });
 const { t } = useI18n();
 </script>
 
@@ -18,7 +18,7 @@ const { t } = useI18n();
 .powered {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
 }
 .powered img {
   width: auto;

@@ -109,7 +109,7 @@ const navGroups = [
   min-height: 68px;
 }
 .bo__logo {
-  height: 32px;
+  height: 18px;
   width: auto;
   display: block;
 }
