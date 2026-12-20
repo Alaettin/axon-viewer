@@ -328,13 +328,13 @@ describe('DPP-API (EN 18222) und Swagger', () => {
   };
 
   /** App mit veröffentlichter Konfiguration gegen die Attrappe. */
-  async function dppApp(fetchImpl: FetchImpl, source: 'backoffice' | 'submodel' | 'auto' = 'backoffice', metadataSemanticId?: string) {
+  async function dppApp(fetchImpl: FetchImpl, source: 'backoffice' | 'submodel' | 'auto' = 'backoffice', metadataSemanticId?: string, more: Partial<ViewerConfig['dpp']> = {}) {
     const a = await buildApp({ env: env(dir), fetchImpl });
     const login = await a.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'admin', password: 'password' } });
     const auth = { authorization: `Bearer ${login.json<{ token: string }>().token}` };
     const cfg = defaultConfig();
     cfg.server = { baseUrl: AXON, idDomain: DOMAIN, testItemId: '181363' };
-    cfg.dpp = { ...cfg.dpp, source, ...(metadataSemanticId && { metadataSemanticId }), lastUpdate: '2026-12-01', economicOperatorId: 'gxx:ppp456789', contentSpecificationIds: [NAMEPLATE, '0173-1#01-AHX837#002'] };
+    cfg.dpp = { ...cfg.dpp, source, ...(metadataSemanticId && { metadataSemanticId }), lastUpdate: '2026-12-01', economicOperatorId: 'gxx:ppp456789', contentSpecificationIds: [NAMEPLATE, '0173-1#01-AHX837#002'], ...more };
     expect((await a.inject({ method: 'PUT', url: '/api/admin/config', headers: auth, payload: cfg })).statusCode).toBe(200);
     return a;
   }
@@ -555,6 +555,94 @@ describe('DPP-API (EN 18222) und Swagger', () => {
     const res = await get(app, byId(PASS_ID));
     expect(res.statusCode).toBe(500);
     expect(code(res)).toBe('ServerInternalError');
+  });
+
+  it('ReadDPPIdsByProductIds in Portionen: limit begrenzt die Aufrufe, X-Next-Cursor nennt die Fortsetzung', async () => {
+    local = await dppApp(fakeAxon());
+    const payload = [`${DOMAIN}/999999`, PRODUCT_ID, `${DOMAIN}/888888`];
+    const post = (query: string) => local!.inject({ method: 'POST', url: `/v1/dppsByProductIds${query}`, payload });
+
+    calls = [];
+    const first = await post('?limit=2');
+    expect(first.statusCode).toBe(200);
+    expect(first.json()).toEqual([PASS_ID]);
+    expect(first.headers['x-next-cursor']).toBe('2');
+    expect(calls).toHaveLength(2);
+
+    calls = [];
+    const last = await post('?limit=2&cursor=2');
+    expect(last.statusCode).toBe(200);
+    expect(last.json()).toEqual([]);
+    expect(last.headers['x-next-cursor']).toBeUndefined();
+    expect(calls).toHaveLength(1);
+
+    // ohne limit: alles in einem Zug, kein Cursor; cursor allein liefert den Rest
+    expect((await post('')).headers['x-next-cursor']).toBeUndefined();
+    expect((await post('?cursor=1')).json()).toEqual([PASS_ID]);
+
+    // eine nach dem Bereinigen leere Liste bleibt ohne Cursor eine leere Antwort, kein Fehler
+    const blank = await local.inject({ method: 'POST', url: '/v1/dppsByProductIds', payload: ['  '] });
+    expect(blank.statusCode).toBe(200);
+    expect(blank.json()).toEqual([]);
+
+    for (const query of ['?cursor=3', '?cursor=abc', '?cursor=-1', '?cursor=', '?limit=0', '?limit=101', '?limit=x']) {
+      const bad = await post(query);
+      expect(bad.statusCode, query).toBe(400);
+      expect(code(bad)).toBe('ClientErrorBadRequest');
+    }
+  });
+
+  it('Sprachkennungen im Pass folgen der Zuordnung aus dem Backoffice', async () => {
+    local = await dppApp(fakeAxon(), 'backoffice', undefined, { languageTags: [{ from: 'EN', to: 'en-GB' }] });
+    const doc = (await get(local, byId(PASS_ID))).json<Record<string, Record<string, unknown>>>();
+    expect(doc[NAMEPLATE]!.ManufacturerName).toEqual([{ value: 'Pepperl+Fuchs SE', language: 'en-GB' }]);
+  });
+
+  it('Adresse eines Produkts liefert je nach Accept die Seite oder den Pass als JSON', async () => {
+    const dist = join(dir, 'kein-frontend');
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(join(dist, 'index.html'), '<!doctype html><title>spa</title>');
+    local = await dppApp(fakeAxon());
+    const ask = (url: string, accept?: string) => local!.inject({ method: 'GET', url, headers: accept ? { accept } : {} });
+    const BROWSER = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
+
+    for (const url of ['/181363', '/at/181363', '/dpp?itemId=181363', '/at/dpp?itemId=181363']) {
+      const json = await ask(url, 'application/json');
+      expect(json.statusCode, url).toBe(200);
+      expect(json.headers['content-type'], url).toContain('application/json');
+      expect(json.headers.vary, url).toBe('Accept');
+      expect(json.json<{ digitalProductPassportId: string }>().digitalProductPassportId, url).toBe(PASS_ID);
+
+      for (const accept of [BROWSER, '*/*', undefined, 'text/html, application/json;q=0.9', 'application/json, text/html']) {
+        const page = await ask(url, accept);
+        expect(page.headers['content-type'], `${url} ${accept}`).toContain('text/html');
+        expect(page.body).toContain('spa');
+        expect(page.headers.vary).toBe('Accept');
+      }
+    }
+
+    // JSON vor HTML gewichtet, Darstellung wie unter /v1
+    const full = await ask('/181363?representation=full', 'text/html;q=0.5, application/json');
+    expect(full.json<{ elements: unknown[] }>().elements.length).toBeGreaterThan(0);
+    expect((await ask('/181363?representation=bunt', 'application/json')).statusCode).toBe(400);
+
+    const missing = await ask('/999999', 'application/json');
+    expect(missing.statusCode).toBe(404);
+    expect(code(missing)).toBe('ClientErrorResourceNotFound');
+
+    // Seiten der App ohne Produktadresse bleiben die App, auch wenn JSON verlangt ist
+    for (const url of ['/', '/backoffice', '/181363/business', '/aas?itemId=181363', '/dpp', '/api', '/v1']) {
+      const page = await ask(url, 'application/json');
+      expect(page.body, url).toContain('spa');
+    }
+    expect((await ask('/v1/unbekannt', 'application/json')).statusCode).toBe(404);
+  });
+
+  it('Adresse eines Produkts liefert den Pass als JSON auch ohne gebautes Frontend', async () => {
+    local = await dppApp(fakeAxon());
+    const json = await local.inject({ method: 'GET', url: '/181363', headers: { accept: 'application/json' } });
+    expect(json.json<{ digitalProductPassportId: string }>().digitalProductPassportId).toBe(PASS_ID);
+    expect((await local.inject({ method: 'GET', url: '/181363' })).statusCode).toBe(404);
   });
 
   it('gibt unbekannte /v1-Pfade nicht an die Single-Page-App', async () => {

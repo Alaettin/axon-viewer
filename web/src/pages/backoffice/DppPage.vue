@@ -2,12 +2,14 @@
 /**
  * Backoffice „DPP“: woher die Metadaten des Passes kommen (Teilmodell des Assets, Teilmodell sonst hier,
  * oder hier für alle Assets), an welcher semanticId das Teilmodell erkannt wird,
- * die Angaben selbst und welche Teilmodelle zum Pass gehören (contentSpecificationIds).
+ * die Angaben selbst, welche Teilmodelle zum Pass gehören (contentSpecificationIds) und wie die
+ * Schnittstelle Sprachkennungen ausgibt.
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { DPP_SEMANTIC_ID, DPP_SOURCES, KNOWN_DPP_CONTENT, resolveIdDomain } from '@axon-viewer/shared';
+import { DPP_SEMANTIC_ID, DPP_SOURCES, KNOWN_DPP_CONTENT, LANGUAGE_TAG_FROM, LANGUAGE_TAG_TO, MAX_LANGUAGE_TAGS, resolveIdDomain } from '@axon-viewer/shared';
 import BoPageHead from '../../components/backoffice/BoPageHead.vue';
+import EntryForm from '../../components/backoffice/EntryForm.vue';
 import EntryRow from '../../components/backoffice/EntryRow.vue';
 import AvButton from '../../components/ds/AvButton.vue';
 import AvInput from '../../components/ds/AvInput.vue';
@@ -61,6 +63,26 @@ function addCustom() {
   if (!id || idError.value) return;
   dpp.value.contentSpecificationIds.push(id);
   newId.value = '';
+}
+
+/* Sprachkennungen im Pass der Schnittstelle: das Land steht nicht im Produkt, also legt man es hier fest */
+const tag = ref({ from: '', to: '' });
+const tagFromError = computed(() => {
+  const from = tag.value.from.trim();
+  if (!from) return null;
+  if (!LANGUAGE_TAG_FROM.test(from)) return t('backoffice.dpp.langFromInvalid');
+  if (dpp.value.languageTags.some((l) => l.from.toLowerCase() === from.toLowerCase())) return t('backoffice.dpp.langTaken');
+  return null;
+});
+const tagToError = computed(() => {
+  const to = tag.value.to.trim();
+  return to && !LANGUAGE_TAG_TO.test(to) ? t('backoffice.dpp.langToInvalid') : null;
+});
+const tagValid = computed(() => !!tag.value.from.trim() && !!tag.value.to.trim() && !tagFromError.value && !tagToError.value);
+const tagBlocked = computed(() => (dpp.value.languageTags.length >= MAX_LANGUAGE_TAGS ? t('backoffice.dpp.langFull', { n: MAX_LANGUAGE_TAGS }) : null));
+function addTag() {
+  dpp.value.languageTags.push({ from: tag.value.from.trim(), to: tag.value.to.trim() });
+  tag.value = { from: '', to: '' };
 }
 </script>
 
@@ -158,6 +180,32 @@ function addCustom() {
       </ul>
       <span v-if="here && !dpp.contentSpecificationIds.length" class="bo-note">{{ t('backoffice.dpp.noContent') }}</span>
     </fieldset>
+  </section>
+
+  <section class="bo-card dpp" data-test="dpp-languages">
+    <h2 class="bo-card__title">{{ t('backoffice.dpp.languages') }}</h2>
+    <p class="note">{{ t('backoffice.dpp.languagesHint') }}</p>
+    <EntryForm :title="t('backoffice.dpp.langFormNew')" :valid="tagValid" :blocked="tagBlocked" @submit="addTag">
+      <div class="lang-pair">
+        <label class="bo-field">
+          <span class="bo-field__label">{{ t('backoffice.dpp.langFrom') }}</span>
+          <AvInput v-model="tag.from" class="mono" maxlength="20" :invalid="!!tagFromError" placeholder="de" data-test="dpp-lang-from" />
+          <span v-if="tagFromError" class="bo-field__error" data-test="dpp-lang-error">{{ tagFromError }}</span>
+        </label>
+        <label class="bo-field">
+          <span class="bo-field__label">{{ t('backoffice.dpp.langTo') }}</span>
+          <AvInput v-model="tag.to" class="mono" maxlength="20" :invalid="!!tagToError" placeholder="de-DE" data-test="dpp-lang-to" />
+          <span v-if="tagToError" class="bo-field__error" data-test="dpp-lang-error">{{ tagToError }}</span>
+        </label>
+      </div>
+    </EntryForm>
+    <p class="bo-list-head">{{ t('backoffice.dpp.langListTitle', { n: dpp.languageTags.length }) }}</p>
+    <ul v-if="dpp.languageTags.length" class="bo-list">
+      <EntryRow v-for="(l, i) in dpp.languageTags" :key="l.from" :name="l.from" :editable="false" @remove="dpp.languageTags.splice(i, 1)">
+        <span class="mono" data-test="dpp-lang-row">{{ l.from }} → {{ l.to }}</span>
+      </EntryRow>
+    </ul>
+    <p v-else class="bo-empty" data-test="dpp-lang-empty">{{ t('backoffice.dpp.langEmpty') }}</p>
   </section>
 </template>
 
@@ -330,6 +378,16 @@ function addCustom() {
 }
 .add-id__field {
   flex: 1;
+}
+.lang-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 600px) {
+  .lang-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .add-id :deep(.av-btn) {
   margin-top: 25px;

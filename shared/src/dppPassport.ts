@@ -7,6 +7,7 @@
 import { base64Url } from './aasId';
 import { childrenOf, semanticIdOf } from './aasHelpers';
 import type { LangString, Submodel, SubmodelElement } from './aasTypes';
+import type { LanguageTag } from './config';
 import { inContent, type DppMeta } from './dppModel';
 
 /** Item-ID aus einer Pass-ID der Form …/dpp?itemId=<ItemID>, wie die Route /dpp der App. */
@@ -49,6 +50,14 @@ function typedValue(v: string, t = ''): unknown {
   return v;
 }
 
+/** XSD-Typen, die EN 18223, 4.1.2.9 ausschließt: Listentypen, von string abgeleitete Typen, NOTATION und QName */
+const EXCLUDED_TYPE = /^xs:(ENTITIES|IDREFS|NMTOKENS|normalizedString|token|language|Name|NCName|ID|IDREF|ENTITY|NMTOKEN|NOTATION|QName)$/;
+
+/** valueDataType für den Pass; ein ausgeschlossener Typ entfällt (die Angabe ist optional), der Wert bleibt. */
+export function passportDataType(t: string | undefined): string | undefined {
+  return t && !EXCLUDED_TYPE.test(t) ? t : undefined;
+}
+
 /** Text eines Elements, sofern es einen hat; leer zählt als fehlend (value ist Pflicht). */
 const present = (v: unknown): v is string => typeof v === 'string' && v !== '';
 
@@ -62,7 +71,16 @@ function childPath(parentPath: string, parent: SubmodelElement | null, child: Su
 interface Ctx {
   baseUrl: string;
   submodelId: string;
+  /** Sprachkennung der AAS (klein) → Kennung im Pass, aus dem Backoffice */
+  languages: Map<string, string>;
 }
+
+function context(sm: Submodel, baseUrl: string, languageTags: readonly LanguageTag[]): Ctx {
+  return { baseUrl: baseUrl.replace(/\/+$/, ''), submodelId: sm.id, languages: new Map(languageTags.map((l) => [l.from.toLowerCase(), l.to])) };
+}
+
+/** undefined statt einer leeren Sammlung: Gruppen, Listen und Sprachlisten brauchen mindestens einen Eintrag (EN 18223, 4.1.2.4). */
+const filled = <T extends unknown[] | Record<string, unknown>>(v: T): T | undefined => ((Array.isArray(v) ? v.length : Object.keys(v).length) ? v : undefined);
 
 /** RelatedResource einer Datei: verlinkt, nicht eingebettet; relative Pfade über /attachment der Instanz. */
 function relatedResource(el: SubmodelElement, path: string, ctx: Ctx): Record<string, unknown> | undefined {
@@ -75,7 +93,11 @@ function relatedResource(el: SubmodelElement, path: string, ctx: Ctx): Record<st
   return out;
 }
 
-const langValues = (el: SubmodelElement) => ((el.value as LangString[] | undefined) ?? []).map((l) => ({ value: l.text, language: l.language }));
+/** Einträge mit Text und Sprache (beides Pflicht); die Kennung so, wie das Backoffice sie zuordnet. */
+function langValues(el: SubmodelElement, ctx: Ctx): { value: string; language: string }[] {
+  const list = Array.isArray(el.value) ? (el.value as Partial<LangString>[]) : [];
+  return list.flatMap((l) => (present(l?.text) && present(l?.language) ? [{ value: l.text, language: ctx.languages.get(l.language.toLowerCase()) ?? l.language }] : []));
+}
 
 /** Text einer Referenz: Wert ihres letzten Schlüssels, also das, worauf sie zeigt. */
 function referenceText(el: SubmodelElement): string | undefined {
@@ -85,8 +107,8 @@ function referenceText(el: SubmodelElement): string | undefined {
 }
 
 /**
- * Ein Element in der kompakten Form; undefined: entfällt. Ohne Gegenstück in EN 18223 entfallen
- * Operation, Capability, Ereignis und Beziehungen; AAS-Eigenheiten wie entityType bleiben draußen.
+ * Ein Element in der kompakten Form; undefined: entfällt, auch eine leere Sammlung. Ohne Gegenstück in
+ * EN 18223 entfallen Operation, Capability, Ereignis und Beziehungen; AAS-Eigenheiten wie entityType bleiben draußen.
  */
 function compressed(el: SubmodelElement, path: string, ctx: Ctx): unknown {
   switch (el.modelType) {
@@ -94,7 +116,7 @@ function compressed(el: SubmodelElement, path: string, ctx: Ctx): unknown {
       return present(el.value) ? typedValue(el.value, el.valueType) : undefined;
     case 'MultiLanguageProperty':
       // MultiLanguageDataElement: [{ value, language }]; hier weicht die Norm von Value-Only ab
-      return langValues(el);
+      return filled(langValues(el, ctx));
     case 'File':
       return relatedResource(el, path, ctx);
     case 'Blob':
@@ -103,15 +125,17 @@ function compressed(el: SubmodelElement, path: string, ctx: Ctx): unknown {
       const o: Record<string, unknown> = {};
       if (present(el.min)) o.min = typedValue(el.min, el.valueType);
       if (present(el.max)) o.max = typedValue(el.max, el.valueType);
-      return o;
+      return filled(o);
     }
     case 'SubmodelElementCollection':
     case 'Entity':
-      return collection(childrenOf(el), el, path, ctx);
+      return filled(collection(childrenOf(el), el, path, ctx));
     case 'SubmodelElementList':
-      return childrenOf(el)
-        .map((c, i) => compressed(c, childPath(path, el, c, i), ctx))
-        .filter((v) => v !== undefined);
+      return filled(
+        childrenOf(el)
+          .map((c, i) => compressed(c, childPath(path, el, c, i), ctx))
+          .filter((v) => v !== undefined),
+      );
     case 'ReferenceElement':
       return referenceText(el);
     default:
@@ -130,17 +154,18 @@ function collection(list: SubmodelElement[], parent: SubmodelElement | null, pat
 }
 
 /** Teilmodell in der kompakten Form von EN 18223: Elemente nach idShort, Metadaten stehen im Wörterbuch. */
-export function compressedSubmodel(sm: Submodel, baseUrl: string): Record<string, unknown> {
-  return collection(sm.submodelElements ?? [], null, '', { baseUrl: baseUrl.replace(/\/+$/, ''), submodelId: sm.id });
+export function compressedSubmodel(sm: Submodel, baseUrl: string, languageTags: readonly LanguageTag[] = []): Record<string, unknown> {
+  return collection(sm.submodelElements ?? [], null, '', context(sm, baseUrl, languageTags));
 }
 
 type Node = Record<string, unknown>;
 
-/** Kopf eines Elements der vollen Form in fester Reihenfolge; leere Angaben entfallen. */
+/** Kopf eines Elements der vollen Form in fester Reihenfolge; leere Angaben und ausgeschlossene Datentypen entfallen. */
 function node(elementId: string, objectType: string, dictionaryReference: string, valueDataType: string | undefined, content: Node): Node {
   const n: Node = { elementId, objectType };
   if (dictionaryReference) n.dictionaryReference = dictionaryReference;
-  if (valueDataType) n.valueDataType = valueDataType;
+  const type = passportDataType(valueDataType);
+  if (type) n.valueDataType = type;
   return Object.assign(n, content);
 }
 
@@ -154,8 +179,10 @@ function expanded(el: SubmodelElement, elementId: string, path: string, ctx: Ctx
   switch (el.modelType) {
     case 'Property':
       return present(el.value) ? node(elementId, 'SingleValuedDataElement', dict, el.valueType, { value: typedValue(el.value, el.valueType) }) : undefined;
-    case 'MultiLanguageProperty':
-      return node(elementId, 'MultiLanguageDataElement', dict, 'xs:string', { value: langValues(el) });
+    case 'MultiLanguageProperty': {
+      const value = langValues(el, ctx);
+      return value.length ? node(elementId, 'MultiLanguageDataElement', dict, 'xs:string', { value }) : undefined;
+    }
     case 'File': {
       const r = relatedResource(el, path, ctx);
       return r ? node(elementId, 'RelatedResource', dict, undefined, r) : undefined;
@@ -167,15 +194,18 @@ function expanded(el: SubmodelElement, elementId: string, path: string, ctx: Ctx
         const v = el[id];
         return present(v) ? node(id, 'SingleValuedDataElement', '', el.valueType, { value: typedValue(v, el.valueType) }) : undefined;
       };
-      return node(elementId, 'DataElementCollection', dict, undefined, { elements: [bound('min'), bound('max')].filter(Boolean) });
+      const elements = [bound('min'), bound('max')].filter(Boolean);
+      return elements.length ? node(elementId, 'DataElementCollection', dict, undefined, { elements }) : undefined;
     }
     case 'SubmodelElementCollection':
-    case 'Entity':
-      return node(elementId, 'DataElementCollection', dict, undefined, { elements: expandedChildren(childrenOf(el), el, path, ctx) });
-    case 'SubmodelElementList':
-      return node(elementId, 'MultiValuedDataElement', dict, el.valueTypeListElement as string | undefined, {
-        elements: expandedChildren(childrenOf(el), el, path, ctx),
-      });
+    case 'Entity': {
+      const elements = expandedChildren(childrenOf(el), el, path, ctx);
+      return elements.length ? node(elementId, 'DataElementCollection', dict, undefined, { elements }) : undefined;
+    }
+    case 'SubmodelElementList': {
+      const elements = expandedChildren(childrenOf(el), el, path, ctx);
+      return elements.length ? node(elementId, 'MultiValuedDataElement', dict, el.valueTypeListElement as string | undefined, { elements }) : undefined;
+    }
     case 'ReferenceElement': {
       const v = referenceText(el);
       return v ? node(elementId, 'SingleValuedDataElement', dict, 'xs:string', { value: v }) : undefined;
@@ -196,8 +226,8 @@ function expandedChildren(list: SubmodelElement[], parent: SubmodelElement | nul
 }
 
 /** Teilmodell in der vollen Form: eine DataElementCollection mit der contentSpecificationId als elementId. */
-export function expandedSubmodel(sm: Submodel, contentId: string, baseUrl: string): Node {
-  const ctx = { baseUrl: baseUrl.replace(/\/+$/, ''), submodelId: sm.id };
+export function expandedSubmodel(sm: Submodel, contentId: string, baseUrl: string, languageTags: readonly LanguageTag[] = []): Node {
+  const ctx = context(sm, baseUrl, languageTags);
   return node(contentId, 'DataElementCollection', semanticIdOf(sm), undefined, { elements: expandedChildren(sm.submodelElements ?? [], null, '', ctx) });
 }
 
@@ -236,18 +266,30 @@ export function passportHeader(meta: DppMeta): Record<string, unknown> {
 /**
  * Vollständiger Pass: Kopf, danach je contentSpecificationId das passende Teilmodell. Kompakt steht es unter
  * diesem Schlüssel, voll als Eintrag in elements. Bei mehreren Teilmodellen mit derselben semanticId gilt
- * das neueste (IDTA 02099-1); fehlt eins, entfällt der Abschnitt.
+ * das neueste (IDTA 02099-1); fehlt eins oder bleibt es ohne Inhalt, entfällt der Abschnitt.
  */
-export function assemblePassport(meta: DppMeta, submodels: Submodel[], baseUrl: string, representation: Representation = 'compressed'): Record<string, unknown> {
+export function assemblePassport(
+  meta: DppMeta,
+  submodels: Submodel[],
+  baseUrl: string,
+  representation: Representation = 'compressed',
+  /** Zuordnung der Sprachkennungen aus dem Backoffice, etwa de → de-DE */
+  languageTags: readonly LanguageTag[] = [],
+): Record<string, unknown> {
   const out = passportHeader(meta);
   const sections: Node[] = [];
   for (const id of meta.contentIds) {
     let pick: Submodel | undefined;
     for (const sm of submodels) if (inContent(semanticIdOf(sm), [id]) && (!pick || newer(sm, pick))) pick = sm;
     if (!pick) continue;
-    if (representation === 'full') sections.push(expandedSubmodel(pick, id, baseUrl));
-    else out[id] = compressedSubmodel(pick, baseUrl);
+    if (representation === 'full') {
+      const section = expandedSubmodel(pick, id, baseUrl, languageTags);
+      if ((section.elements as Node[]).length) sections.push(section);
+    } else {
+      const section = filled(compressedSubmodel(pick, baseUrl, languageTags));
+      if (section) out[id] = section;
+    }
   }
-  if (representation === 'full') out.elements = sections;
+  if (sections.length) out.elements = sections;
   return out;
 }

@@ -199,6 +199,20 @@ describe('Migration älterer Konfigurationen', () => {
     expect(r.success && r.data.dpp.contentSpecificationIds).toEqual(['a', 'b']);
   });
 
+  it('DPP: Sprachkennungen ab Werk leer, ältere Fassung bekommt die leere Liste, nur Sprache-Land ohne Dubletten', () => {
+    const cfg = defaultConfig();
+    expect(cfg.dpp.languageTags).toEqual([]);
+    const { languageTags: _, ...oldDpp } = cfg.dpp;
+    expect(viewerConfigSchema.parse({ ...cfg, dpp: oldDpp }).dpp.languageTags).toEqual([]);
+    const withTags = (languageTags: unknown) => viewerConfigSchema.safeParse({ ...cfg, dpp: { ...cfg.dpp, languageTags } });
+    const ok = withTags([{ from: ' de ', to: 'de-DE' }, { from: 'en', to: 'en-GB' }]);
+    expect(ok.success && ok.data.dpp.languageTags).toEqual([{ from: 'de', to: 'de-DE' }, { from: 'en', to: 'en-GB' }]);
+    expect(withTags([{ from: 'de', to: 'de' }]).success).toBe(false);
+    expect(withTags([{ from: 'de', to: 'Deutsch' }]).success).toBe(false);
+    expect(withTags([{ from: '', to: 'de-DE' }]).success).toBe(false);
+    expect(withTags([{ from: 'de', to: 'de-DE' }, { from: 'DE', to: 'de-AT' }]).success).toBe(false);
+  });
+
   it('DPP als Standardansicht nur, wenn eingeschaltet; DPP allein genügt', () => {
     const cfg = defaultConfig();
     expect(viewerConfigSchema.safeParse({ ...cfg, views: { ...cfg.views, default: 'dpp' } }).success).toBe(false);

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { mockDppSubmodel, mockRc } from './rcMock';
 
@@ -34,9 +35,34 @@ const go = (page: Page, label: string) =>
 /** Veröffentlichte Konfiguration, wie der Viewer sie lädt */
 const liveConfig = async (page: Page) => (await page.request.get('/api/config')).text();
 
+/**
+ * Verstöße gegen WCAG 2.1 A und AA (EN 301 549 für den Viewer, verlangt von EN 18216) als „Regel: Stelle“.
+ * known: Regeln, die bewusst offen sind; jede steht mit Begründung am Aufruf.
+ */
+async function a11y(page: Page, known: string[] = []): Promise<string[]> {
+  // Endzustand messen, nicht die Mitte einer Ein- oder Ausblendung
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  await page.waitForTimeout(300);
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  return violations.filter((v) => !known.includes(v.id)).flatMap((v) =>
+    v.nodes.map((n) => {
+      const d = n.any[0]?.data as { fgColor?: string; bgColor?: string; contrastRatio?: number } | undefined;
+      return `${v.id}: ${n.target.join(' ')}${d?.contrastRatio ? ` (${d.fgColor} auf ${d.bgColor}, ${d.contrastRatio}:1)` : ''}`;
+    }),
+  );
+}
+
 test('ohne Konfiguration zeigt der Viewer einen Hinweis statt eines Fehlers', async ({ page }) => {
   await page.goto(`/${ITEM}`);
   await expect(page.getByText('Der Viewer ist noch nicht eingerichtet')).toBeVisible();
+  // dieselbe Adresse mit Accept JSON: die DPP-API antwortet, hier mit ihrer Fehlermeldung statt der Seite
+  const json = await page.request.get(`/${ITEM}`, { headers: { accept: 'application/json' } });
+  expect(json.status()).toBe(500);
+  expect(json.headers()['content-type']).toContain('application/json');
+  expect((await json.json()).messages[0].code).toBe('ServerInternalError');
+  const html = await page.request.get(`/${ITEM}`, { headers: { accept: 'text/html,*/*;q=0.8' } });
+  expect(html.headers()['content-type']).toContain('text/html');
+  expect(html.headers().vary).toBe('Accept');
 });
 
 test('Backoffice verlangt eine Anmeldung und weist ein falsches Passwort ab', async ({ page }) => {
@@ -1003,6 +1029,66 @@ test('DPP aus dem Backoffice: Angaben für alle Assets, Kennungen aus dem Asset,
   const menu = page.locator('[data-test=view-menu]');
   await expect(menu.locator('a')).toHaveText(['Business', 'AAS', 'DPP']);
   await expect(menu.locator('a[aria-current=page]')).toHaveText('DPP');
+});
+
+test('DPP: Sprachkennung zuordnen, unvollständige und doppelte abweisen, wieder entfernen', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/dpp');
+  const card = page.locator('[data-test=dpp-languages]');
+  const from = card.locator('[data-test=dpp-lang-from]');
+  const to = card.locator('[data-test=dpp-lang-to]');
+  const add = card.locator('[data-test=entry-submit]');
+  const rows = card.locator('[data-test=dpp-lang-row]');
+  const tags = async () => JSON.parse(await liveConfig(page)).config.dpp.languageTags;
+  await expect(card.locator('[data-test=dpp-lang-empty]')).toBeVisible();
+  await expect(add).toBeDisabled();
+  await from.fill('de');
+  await to.fill('deutsch');
+  await expect(card.locator('[data-test=dpp-lang-error]')).toHaveText('Sprache und Land wie „de-DE“.');
+  await expect(add).toBeDisabled();
+  await to.fill('de-DE');
+  await add.click();
+  await expect(rows).toHaveText(['de → de-DE']);
+  await expect(from).toHaveValue('');
+  // dieselbe Kennung noch einmal, auch groß geschrieben
+  await from.fill('DE');
+  await to.fill('de-AT');
+  await expect(card.locator('[data-test=dpp-lang-error]')).toHaveText('Für diese Kennung gibt es schon eine Zuordnung.');
+  await expect(add).toBeDisabled();
+  await save(page);
+  expect(await tags()).toEqual([{ from: 'de', to: 'de-DE' }]);
+  // nach dem Neuladen noch da; entfernen stellt den Stand von vorher her
+  await page.reload();
+  await expect(rows).toHaveText(['de → de-DE']);
+  await card.locator('[data-test=entry-remove]').click();
+  await expect(card.locator('[data-test=dpp-lang-empty]')).toBeVisible();
+  await save(page);
+  expect(await tags()).toEqual([]);
+});
+
+/**
+ * Offen seit der ersten Messung am 20.12.2026: Farbkontraste unter 4,5:1 (Fußzeilen-Link 4,44, grüne Dachzeilen
+ * 4,03 und 4,33, Abzeichen auf Primärfarbe 3,11, Dachzeile im Kopf). Sie ändern das Design und berühren die
+ * Entscheidung „Buttontext ab 3:1“, bleiben also bis zur Entscheidung des Nutzers ausgenommen. Liste in der Akte.
+ */
+const OPEN = ['color-contrast'];
+
+test('Barrierefreiheit: Business, DPP und mobil ohne Verstöße gegen WCAG 2.1 A und AA, Farbkontrast offen', async ({ page }) => {
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('#dokumente [data-test=document]')).toHaveCount(2);
+  expect(await a11y(page, OPEN), 'Business').toEqual([]);
+
+  await page.goto(`/${ITEM}/dpp`);
+  await expect(page.locator('[data-test=dpp-contents] > *')).toHaveCount(1);
+  expect(await a11y(page, OPEN), 'DPP').toEqual([]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('#dokumente [data-test=document]')).toHaveCount(2);
+  expect(await a11y(page, OPEN), 'Business mobil').toEqual([]);
+  await page.locator('[data-test=view-menu-btn]').click();
+  await expect(page.locator('[data-test=view-menu]')).toBeVisible();
+  expect(await a11y(page, OPEN), 'Ansichtsmenü mobil').toEqual([]);
 });
 
 test('DPP aus dem Teilmodell: Angaben und Inhalte je Asset', async ({ page, context }) => {

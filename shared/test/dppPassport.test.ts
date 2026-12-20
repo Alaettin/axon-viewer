@@ -7,6 +7,7 @@ import {
   expandedSubmodel,
   itemIdFromDppId,
   itemIdFromProductId,
+  passportDataType,
   passportHeader,
   type DppMeta,
   type Submodel,
@@ -192,6 +193,76 @@ describe('volle Form nach Anhang A', () => {
       { elementId: 'Link', objectType: 'SingleValuedDataElement', valueDataType: 'xs:string', value: 'Target' },
       { elementId: 'Raw', objectType: 'SingleValuedDataElement', valueDataType: 'xs:base64Binary', value: 'SGFsbG8=' },
     ]);
+  });
+});
+
+/** Leere Strukturen: die Norm verlangt in Gruppen, Listen und Sprachlisten mindestens einen Eintrag */
+const hollow: Submodel = {
+  id: 'urn:sm:hollow',
+  semanticId: sem('urn:hollow'),
+  submodelElements: [
+    { modelType: 'SubmodelElementCollection', idShort: 'EmptyGroup', value: [] },
+    { modelType: 'SubmodelElementCollection', idShort: 'OnlyEmptyInside', value: [{ modelType: 'SubmodelElementCollection', idShort: 'Inner', value: [{ modelType: 'Property', idShort: 'NoValue', valueType: 'xs:string' }] }] },
+    { modelType: 'SubmodelElementList', idShort: 'EmptyList', value: [] },
+    { modelType: 'Range', idShort: 'NoBounds', valueType: 'xs:int' },
+    { modelType: 'MultiLanguageProperty', idShort: 'NoTexts', value: [] },
+    { modelType: 'MultiLanguageProperty', idShort: 'NoLangs' },
+    { modelType: 'MultiLanguageProperty', idShort: 'HalfTexts', value: [{ language: 'en', text: '' }, { language: '', text: 'ohne Sprache' }] },
+    { modelType: 'Entity', idShort: 'EmptyEntity', entityType: 'CoManagedEntity', statements: [] },
+  ],
+};
+
+describe('leere Strukturen entfallen', () => {
+  const keep = { modelType: 'MultiLanguageProperty', idShort: 'Kept', value: [{ language: 'en', text: '' }, { language: 'de', text: 'bleibt' }] };
+  const withOne: Submodel = { ...hollow, submodelElements: [...hollow.submodelElements!, keep] };
+
+  it('kompakt: keine leeren Objekte und Listen, Einträge ohne Text oder Sprache fallen aus der Sprachliste', () => {
+    expect(compressedSubmodel(withOne, 'https://aas.example.org')).toEqual({ Kept: [{ value: 'bleibt', language: 'de' }] });
+  });
+
+  it('voll: kein Element mit leerem elements oder value', () => {
+    expect(expandedSubmodel(withOne, 'urn:hollow', 'https://aas.example.org').elements).toEqual([
+      { elementId: 'Kept', objectType: 'MultiLanguageDataElement', valueDataType: 'xs:string', value: [{ value: 'bleibt', language: 'de' }] },
+    ]);
+  });
+
+  it('ein Abschnitt ohne Inhalt entfällt in beiden Formen, ohne Abschnitt gibt es kein elements', () => {
+    const m = meta({ contentIds: ['urn:hollow'] });
+    const compact = assemblePassport(m, [hollow], 'https://aas.example.org');
+    expect(Object.keys(compact)).toEqual(Object.keys(passportHeader(m)));
+    const full = assemblePassport(m, [hollow], 'https://aas.example.org', 'full');
+    expect(Object.keys(full)).toEqual(Object.keys(passportHeader(m)));
+  });
+});
+
+describe('Datentypen und Sprachkennungen', () => {
+  const sm: Submodel = {
+    id: 'urn:sm:types',
+    semanticId: sem('urn:types'),
+    submodelElements: [
+      { modelType: 'Property', idShort: 'Token', valueType: 'xs:token', value: 'abc' },
+      { modelType: 'Property', idShort: 'Uri', valueType: 'xs:anyURI', value: 'urn:x' },
+      { modelType: 'SubmodelElementList', idShort: 'Names', valueTypeListElement: 'xs:NMTOKENS', value: [{ modelType: 'Property', valueType: 'xs:QName', value: 'a:b' }] },
+      { modelType: 'MultiLanguageProperty', idShort: 'Title', value: [{ language: 'de', text: 'Sensor' }, { language: 'EN', text: 'Sensor' }, { language: 'fr', text: 'Capteur' }] },
+    ],
+  };
+
+  it('lässt ausgeschlossene XSD-Typen als valueDataType weg, der Wert bleibt', () => {
+    expect(passportDataType('xs:string')).toBe('xs:string');
+    expect(['xs:ENTITIES', 'xs:IDREFS', 'xs:NMTOKENS', 'xs:normalizedString', 'xs:token', 'xs:language', 'xs:Name', 'xs:NCName', 'xs:ID', 'xs:IDREF', 'xs:ENTITY', 'xs:NMTOKEN', 'xs:NOTATION', 'xs:QName'].map(passportDataType)).toEqual(Array(14).fill(undefined));
+    const out = expandedSubmodel(sm, 'urn:types', 'https://aas.example.org').elements as Record<string, unknown>[];
+    expect(out[0]).toEqual({ elementId: 'Token', objectType: 'SingleValuedDataElement', value: 'abc' });
+    expect(out[1]).toMatchObject({ valueDataType: 'xs:anyURI' });
+    expect(out[2]).toEqual({ elementId: 'Names', objectType: 'MultiValuedDataElement', elements: [{ elementId: '0', objectType: 'SingleValuedDataElement', value: 'a:b' }] });
+  });
+
+  it('ordnet Sprachkennungen nach dem Backoffice zu, ohne Groß/klein; andere bleiben wie in der AAS', () => {
+    const tags = [{ from: 'de', to: 'de-DE' }, { from: 'en', to: 'en-GB' }];
+    const expected = [{ value: 'Sensor', language: 'de-DE' }, { value: 'Sensor', language: 'en-GB' }, { value: 'Capteur', language: 'fr' }];
+    expect(compressedSubmodel(sm, 'https://aas.example.org', tags).Title).toEqual(expected);
+    expect((expandedSubmodel(sm, 'urn:types', 'https://aas.example.org', tags).elements as Record<string, unknown>[])[3]!.value).toEqual(expected);
+    expect(assemblePassport(meta({ contentIds: ['urn:types'] }), [sm], 'https://aas.example.org', 'compressed', tags)['urn:types']).toMatchObject({ Title: expected });
+    expect((compressedSubmodel(sm, 'https://aas.example.org').Title as { language: string }[]).map((l) => l.language)).toEqual(['de', 'EN', 'fr']);
   });
 });
 

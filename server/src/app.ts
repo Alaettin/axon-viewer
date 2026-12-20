@@ -9,7 +9,7 @@ import fastifySwagger from '@fastify/swagger';
 import fastifySwaggerUi from '@fastify/swagger-ui';
 import { customPresetSchema, isBuiltinPreset, presetInputSchema, publishProblems, viewerConfigSchema, type ConfigDocument } from '@axon-viewer/shared';
 import type { FetchImpl } from './axonClient';
-import { dppApi } from './dppApi';
+import { dppApi, itemIdFromViewerUrl, passportResponder, prefersJson } from './dppApi';
 import { swaggerUiOptions } from './swaggerTheme';
 import { createFontCatalog, googleFontSource, type FontSource } from './fonts';
 import type { Env } from './env';
@@ -173,14 +173,22 @@ export async function buildApp({ env, logger = false, fontSource = googleFontSou
   });
 
   // Gebautes Frontend, alle übrigen GET-Pfade gehen an die Single-Page-App
-  if (existsSync(join(env.webDist, 'index.html'))) {
-    // wildcard: true liest Dateien bei jedem Aufruf; nach einem neuen Build sind neue Chunks ohne Neustart da
-    await app.register(fastifyStatic, { root: env.webDist, wildcard: true });
-    app.setNotFoundHandler((req, reply) => {
-      if (req.method === 'GET' && !req.url.startsWith('/api/') && !req.url.startsWith('/v1/')) return reply.sendFile('index.html');
-      return reply.code(404).send({ error: 'Nicht gefunden' });
-    });
-  }
+  const spa = existsSync(join(env.webDist, 'index.html'));
+  // wildcard: true liest Dateien bei jedem Aufruf; nach einem neuen Build sind neue Chunks ohne Neustart da
+  if (spa) await app.register(fastifyStatic, { root: env.webDist, wildcard: true });
+  const sendPassport = passportResponder({ store, fetchImpl });
+  app.setNotFoundHandler((req, reply) => {
+    if (req.method === 'GET' && !req.url.startsWith('/api/') && !req.url.startsWith('/v1/')) {
+      // Die Adresse eines Produkts liefert je nach Accept die Seite oder den Pass als JSON (EN 18216, Abschnitt 5)
+      const itemId = itemIdFromViewerUrl(req.url);
+      if (itemId) {
+        reply.header('Vary', 'Accept');
+        if (prefersJson(req.headers.accept)) return sendPassport(req, reply, itemId);
+      }
+      if (spa) return reply.sendFile('index.html');
+    }
+    return reply.code(404).send({ error: 'Nicht gefunden' });
+  });
 
   return app;
 }

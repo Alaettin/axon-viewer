@@ -343,6 +343,19 @@ export const KNOWN_DPP_CONTENT: readonly { id: string; label: string }[] = [
   { id: PCN_SEMANTIC_ID, label: 'Product Change Notifications' },
 ];
 
+/** Höchstzahl der Zuordnungen von Sprachkennungen */
+export const MAX_LANGUAGE_TAGS = 50;
+/** Sprachkennung, wie die AAS sie trägt: de, en, auch de-DE */
+export const LANGUAGE_TAG_FROM = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+/** Kennung im Pass: Sprache plus Land, etwa de-DE (EN 18223, 4.1.2.8) */
+export const LANGUAGE_TAG_TO = /^[A-Za-z]{2,3}-[A-Za-z]{2}$/;
+
+/** Zuordnung einer Sprachkennung der AAS auf die des Passes; das Land steht nicht in der AAS. */
+export const languageTagSchema = z.object({
+  from: z.string().trim().regex(LANGUAGE_TAG_FROM, 'Sprachkennung wie de'),
+  to: z.string().trim().regex(LANGUAGE_TAG_TO, 'Kennung als Sprache-Land wie de-DE'),
+});
+
 export const dppSchema = z.object({
   source: z.enum(DPP_SOURCES),
   /** semanticId, an der der Viewer das Teilmodell DppMetadata erkennt */
@@ -359,6 +372,11 @@ export const dppSchema = z.object({
     (v) => (Array.isArray(v) ? [...new Set(v.map((s) => (typeof s === 'string' ? s.trim() : s)).filter((s) => s !== ''))] : v),
     z.array(z.string().min(1).max(500)).max(50),
   ),
+  /** Sprachkennungen im Pass der API, etwa de → de-DE; leer: wie in der AAS */
+  languageTags: z
+    .array(languageTagSchema)
+    .max(MAX_LANGUAGE_TAGS)
+    .refine((list) => new Set(list.map((l) => l.from.toLowerCase())).size === list.length, { message: 'Sprachkennung doppelt' }),
 });
 
 export function defaultDpp(): z.infer<typeof dppSchema> {
@@ -371,6 +389,7 @@ export function defaultDpp(): z.infer<typeof dppSchema> {
     economicOperatorId: '',
     facilityId: '',
     contentSpecificationIds: (Object.keys(KNOWN_TILE_SEMANTICS) as TileKind[]).flatMap((k) => KNOWN_TILE_SEMANTICS[k].map((s) => s.id as string)),
+    languageTags: [],
   };
 }
 
@@ -410,6 +429,8 @@ function migrateConfig(raw: unknown): unknown {
   c.dpp ??= defaultDpp();
   // bis 18.12.2026 war die semanticId des DppMetadata fest
   if (c.dpp && typeof c.dpp === 'object' && !('metadataSemanticId' in c.dpp)) c.dpp = { ...(c.dpp as object), metadataSemanticId: DPP_SEMANTIC_ID };
+  // bis 20.12.2026 gab es keine Zuordnung der Sprachkennungen
+  if (c.dpp && typeof c.dpp === 'object' && !('languageTags' in c.dpp)) c.dpp = { ...(c.dpp as object), languageTags: [] };
   c.pocBanner ??= defaultPocBanner();
   return c;
 }
@@ -466,6 +487,7 @@ export type SectionHead = z.infer<typeof sectionHeadSchema>;
 export type PocBanner = z.infer<typeof pocBannerSchema>;
 export type IconSettings = z.infer<typeof iconsSchema>;
 export type DppSettings = z.infer<typeof dppSchema>;
+export type LanguageTag = z.infer<typeof languageTagSchema>;
 export type DppSource = (typeof DPP_SOURCES)[number];
 export type LayoutKind = (typeof LAYOUTS)[number];
 export type FontWeight = (typeof FONT_WEIGHTS)[number];

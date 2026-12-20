@@ -22,7 +22,7 @@ export const AXON_CONCURRENCY = 5;
 /** Fehler der DPP-API, der eine Antwort nach EN 18222, 7.2 wird. */
 export class DppError extends Error {
   constructor(
-    readonly status: 404 | 500 | 502,
+    readonly status: 400 | 404 | 500 | 502,
     message: string,
   ) {
     super(message);
@@ -90,7 +90,7 @@ export async function passportForItem(
       axon.submodel(r.id).catch((e: unknown) => (e instanceof AxonError && e.kind === 'notFound' ? null : Promise.reject(e))),
     );
     const content = loaded.filter((sm): sm is Submodel => !!sm && inContent(semanticIdOf(sm), meta.contentIds));
-    return { meta, document: assemblePassport(meta, content, axon.baseUrl, representation) };
+    return { meta, document: assemblePassport(meta, content, axon.baseUrl, representation, config.dpp.languageTags) };
   } catch (e) {
     if (e instanceof AxonError) throw new DppError(e.kind === 'notFound' ? 404 : 502, e.kind === 'notFound' ? 'No digital product passport exists for this product.' : e.message);
     throw e;
