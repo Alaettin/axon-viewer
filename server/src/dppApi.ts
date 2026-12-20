@@ -50,21 +50,18 @@ export function prefersJson(accept: string | undefined): boolean {
 }
 
 /** Einzelne Pfadteile, die der App oder den eigenen Schnittstellen gehören und keine Item-ID sind */
-const NO_ITEM: readonly string[] = ['aas', 'backoffice', 'api', 'v1', 'swagger'];
+const NO_ITEM: readonly string[] = ['aas', 'dpp', 'at', 'backoffice', 'api', 'v1', 'swagger'];
 
 /**
- * Item-ID aus den Adressen, unter denen die App ein Produkt oder seinen Pass zeigt: /<ItemID>, /at/<ItemID>,
- * /dpp?itemId= und /at/dpp?itemId=. Alles andere (Backoffice, Unterseiten, /aas) gehört nur der App,
- * und die Namen der eigenen Schnittstellen sind keine Item-IDs.
+ * Item-ID aus der Adresse eines Produkts im Viewer: /<ItemID>. Nur sie antwortet auch als JSON. Asset-ID
+ * und Pass-ID gehören zur DPP-API unter /v1, ihre Adressen (/at/…, /dpp?itemId=) bleiben Seiten der App.
  */
 export function itemIdFromViewerUrl(url: string): string | null {
   try {
     const u = new URL(url, 'http://viewer.invalid');
     const parts = u.pathname.split('/').filter(Boolean).map(decodeURIComponent);
-    if (parts.length === 2 && parts[0] === 'at') parts.shift();
     if (parts.length !== 1) return null;
     const [only] = parts as [string];
-    if (only === 'dpp') return u.searchParams.get('itemId') || null;
     return NO_ITEM.includes(only) ? null : only;
   } catch {
     return null;
@@ -195,8 +192,8 @@ export interface DppApiOptions {
 const originOf = (req: FastifyRequest) => `${req.protocol}://${req.host}`;
 
 /**
- * Antwort für die Adressen der App, wenn der Aufruf JSON verlangt: derselbe Pass wie unter /v1, Fehler im
- * selben Result-Format. Die Adresse selbst ist die Kennung, ein Abgleich mit Pass-ID oder Produktkennung entfällt.
+ * Antwort für die Adresse eines Produkts, wenn der Aufruf JSON verlangt: derselbe Pass wie unter /v1, Fehler im
+ * selben Result-Format. Die Item-ID aus der Adresse genügt, ein Abgleich mit Pass-ID oder Produktkennung entfällt.
  */
 export function passportResponder({ store, fetchImpl }: DppApiOptions) {
   return async (req: FastifyRequest, reply: FastifyReply, itemId: string) => {

@@ -606,7 +606,7 @@ describe('DPP-API (EN 18222) und Swagger', () => {
     const ask = (url: string, accept?: string) => local!.inject({ method: 'GET', url, headers: accept ? { accept } : {} });
     const BROWSER = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
 
-    for (const url of ['/181363', '/at/181363', '/dpp?itemId=181363', '/at/dpp?itemId=181363']) {
+    for (const url of ['/181363']) {
       const json = await ask(url, 'application/json');
       expect(json.statusCode, url).toBe(200);
       expect(json.headers['content-type'], url).toContain('application/json');
@@ -631,7 +631,8 @@ describe('DPP-API (EN 18222) und Swagger', () => {
     expect(code(missing)).toBe('ClientErrorResourceNotFound');
 
     // Seiten der App ohne Produktadresse bleiben die App, auch wenn JSON verlangt ist
-    for (const url of ['/', '/backoffice', '/181363/business', '/aas?itemId=181363', '/dpp', '/api', '/v1']) {
+    // auch die Adressen von Asset-ID und Pass-ID: sie gehören zur API unter /v1
+    for (const url of ['/', '/backoffice', '/181363/business', '/aas?itemId=181363', '/dpp', '/api', '/v1', '/at', '/at/181363', '/dpp?itemId=181363', '/at/dpp?itemId=181363']) {
       const page = await ask(url, 'application/json');
       expect(page.body, url).toContain('spa');
     }
