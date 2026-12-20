@@ -70,7 +70,7 @@ const rowName = (id: string) => nameOf(id) ?? id;
 </script>
 
 <template>
-  <BoPageHead :title="t('backoffice.icons.title')" :sub="t('backoffice.icons.lead')" />
+  <BoPageHead :title="t('backoffice.icons.title')" />
 
   <section class="bo-card" data-test="icon-default">
     <h2 class="bo-card__title">{{ t('backoffice.icons.default') }}</h2>

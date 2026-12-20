@@ -168,16 +168,27 @@ function exportTokens() {
 </script>
 
 <template>
-  <BoPageHead :title="t('backoffice.branding.title')" :sub="t('backoffice.branding.lead')">
+  <BoPageHead :title="t('backoffice.branding.title')">
     <template #actions>
       <AvButton variant="outline" @click="exportTokens">{{ t('backoffice.branding.export') }}</AvButton>
     </template>
   </BoPageHead>
 
+  <section :aria-label="t('backoffice.branding.preview')" class="preview__block" data-test="branding-preview">
+    <div class="preview__head">
+      <span class="preview__title">{{ t('backoffice.branding.preview') }}</span>
+      <div role="group" :aria-label="t('backoffice.branding.device')" class="seg-group preview__devices">
+        <button type="button" class="seg" :class="{ 'is-active': device === 'desktop' }" :aria-pressed="device === 'desktop'" @click="device = 'desktop'">{{ t('backoffice.branding.desktop') }}</button>
+        <button type="button" class="seg" :class="{ 'is-active': device === 'mobile' }" :aria-pressed="device === 'mobile'" @click="device = 'mobile'">{{ t('backoffice.branding.mobile') }}</button>
+      </div>
+    </div>
+    <BrandingPreview :branding="b" :device="device" :expert="draft.views.expert" :powered-by="draft.footer.poweredBy" />
+    <span class="preview__hint">{{ t('backoffice.branding.previewHint') }}</span>
+  </section>
+
   <section :aria-label="t('backoffice.branding.presets')" class="bo-card">
     <div class="presets-head">
       <span class="presets-head__title">{{ t('backoffice.branding.presets') }}</span>
-      <span class="presets-head__hint">{{ t('backoffice.branding.presetsHint') }}</span>
     </div>
     <span class="presets-sub">{{ t('backoffice.branding.presetsBuiltin') }}</span>
     <div class="chips" data-test="builtin-presets">
@@ -337,18 +348,6 @@ function exportTokens() {
     </div>
 
     <div class="preview">
-      <section :aria-label="t('backoffice.branding.preview')" class="preview__block">
-        <div class="preview__head">
-          <span class="preview__title">{{ t('backoffice.branding.preview') }}</span>
-          <div role="group" :aria-label="t('backoffice.branding.device')" class="seg-group preview__devices">
-            <button type="button" class="seg" :class="{ 'is-active': device === 'desktop' }" :aria-pressed="device === 'desktop'" @click="device = 'desktop'">{{ t('backoffice.branding.desktop') }}</button>
-            <button type="button" class="seg" :class="{ 'is-active': device === 'mobile' }" :aria-pressed="device === 'mobile'" @click="device = 'mobile'">{{ t('backoffice.branding.mobile') }}</button>
-          </div>
-        </div>
-        <BrandingPreview :branding="b" :device="device" :expert="draft.views.expert" :powered-by="draft.footer.poweredBy" />
-        <span class="preview__hint">{{ t('backoffice.branding.previewHint') }}</span>
-      </section>
-
       <section :aria-label="t('backoffice.branding.specimen')" class="bo-card specimen" :style="specimenVars" data-test="specimen">
         <span class="preview__title">{{ t('backoffice.branding.specimen') }}</span>
         <div class="sp-row">
@@ -396,10 +395,6 @@ function exportTokens() {
 .presets-head__title {
   font-size: 16px;
   font-weight: 700;
-}
-.presets-head__hint {
-  font-size: 13px;
-  color: #43454f;
 }
 .chips {
   display: flex;

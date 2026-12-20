@@ -657,6 +657,74 @@ test('Rechtliches: gleiche Adresse für beide Sprachen oder je Sprache eine eige
   await expect(page.locator('[data-test=legal-link]').nth(before)).toContainText('https://example.com/impressum');
 });
 
+test('Social Media: Plattform wählen, Link eintragen, erscheint in der Fußzeile; vergebene gesperrt, wieder entfernen', async ({ page }) => {
+  await login(page);
+  await page.goto('/backoffice/fusszeile');
+  const card = page.locator('[data-test=footer-social]');
+  const form = card.locator('[data-test=entry-form]');
+  const rows = card.locator('[data-test=social-row]');
+  await expect(rows).toHaveCount(0);
+  // mehr als die früheren sechs Plattformen
+  expect(await form.locator('[data-network]').count()).toBeGreaterThan(20);
+  // erst Plattform und gültiger Link geben das Hinzufügen frei
+  await expect(form.locator('[data-test=entry-submit]')).toBeDisabled();
+  await form.locator('[data-network=tiktok]').click();
+  await expect(form.locator('[data-test=entry-submit]')).toBeDisabled();
+  await form.locator('[data-test=social-url]').fill('keine adresse');
+  await expect(form.locator('.bo-field__error')).toBeVisible();
+  await expect(form.locator('[data-test=entry-submit]')).toBeDisabled();
+  await form.locator('[data-test=social-url]').fill('https://www.tiktok.com/@muster');
+  await form.locator('[data-test=entry-submit]').click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('TikTok');
+  // vergebene Plattform ist gesperrt, das Formular wieder leer
+  await expect(form.locator('[data-network=tiktok]')).toBeDisabled();
+  await expect(form.locator('[data-test=social-url]')).toHaveValue('');
+  await form.locator('[data-network=xing]').click();
+  await form.locator('[data-test=social-url]').fill('https://www.xing.com/pages/muster');
+  await form.locator('[data-test=entry-submit]').click();
+  await expect(rows).toHaveCount(2);
+  // die Vorschau steht direkt unter dem Titel und zeigt beide in der gepflegten Reihenfolge
+  await expect(page.locator('.bh + *')).toHaveAttribute('data-test', 'footer-preview');
+  await expect(page.locator('[data-test=footer-preview] [data-social]')).toHaveCount(2);
+  await save(page);
+
+  await page.goto(`/${ITEM}`);
+  const links = page.locator('[data-test=footer] [data-social]');
+  await expect(links).toHaveCount(2);
+  await expect(links.nth(0)).toHaveAttribute('href', 'https://www.tiktok.com/@muster');
+  await expect(links.nth(0)).toHaveAttribute('aria-label', 'TikTok');
+  await expect(links.nth(1)).toHaveAttribute('href', 'https://www.xing.com/pages/muster');
+  await expect(links.nth(1).locator('svg path')).toHaveAttribute('d', /.+/);
+
+  // bearbeiten: die eigene Plattform bleibt wählbar; danach beide wieder entfernen
+  await page.goto('/backoffice/fusszeile');
+  await rows.nth(0).locator('[data-test=entry-edit]').click();
+  await expect(form.locator('[data-network=tiktok]')).toBeEnabled();
+  await expect(form.locator('[data-network=xing]')).toBeDisabled();
+  await expect(form.locator('[data-test=social-url]')).toHaveValue('https://www.tiktok.com/@muster');
+  await form.locator('[data-test=entry-cancel]').click();
+  await rows.nth(1).locator('[data-test=entry-remove]').click();
+  await rows.nth(0).locator('[data-test=entry-remove]').click();
+  await expect(rows).toHaveCount(0);
+  await save(page);
+  await page.goto(`/${ITEM}`);
+  await expect(page.locator('[data-test=footer]')).toBeVisible();
+  await expect(page.locator('[data-test=footer] [data-social]')).toHaveCount(0);
+});
+
+test('Backoffice: kein Satz unter dem Seitentitel, Vorschau im Branding zuerst', async ({ page }) => {
+  await login(page);
+  for (const name of ['Verbindung', 'Branding', 'Kopfbereich', 'Kacheln', 'Symbole', 'Fußzeile', 'Produktpass', 'Ansichten', 'Betrieb']) {
+    await go(page, name);
+    await expect(page.locator('.bh h1')).toBeVisible();
+    await expect(page.locator('.bh p'), name).toHaveCount(0);
+  }
+  await go(page, 'Branding');
+  await expect(page.locator('.bh + *')).toHaveAttribute('data-test', 'branding-preview');
+  await expect(page.getByText('Startwerte.')).toHaveCount(0);
+});
+
 test('Fußzeile mobil: Firma, Rechtliches und Powered by stehen mittig, am Desktop links', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/${ITEM}`);
@@ -846,7 +914,15 @@ test('Kopf: Vorschau mit dem Beispielprodukt folgt den Eingaben, Variante wirkt 
 test('Kacheln: Variante je Spezialkachel im Backoffice wählen, Viewer zeigt sie', async ({ page }) => {
   await login(page);
   await page.goto('/backoffice/kacheln');
+  // Ein Reiter je Kachel: zuerst das Typenschild, die anderen stehen nicht auf der Seite
+  await expect(page.locator('[data-test=tiles-tab-nameplate]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-test=tiles-nameplate]')).toBeVisible();
+  await expect(page.locator('[data-test=tiles-handover]')).toHaveCount(0);
+  await page.locator('[data-test=tiles-tab-handover]').click();
+  await expect(page.locator('[data-test=tiles-nameplate]')).toHaveCount(0);
   const card = page.locator('[data-test=tiles-handover]');
+  // Die Vorschau ist die erste Karte unter den Reitern
+  await expect(card.locator('> section').first()).toHaveAttribute('data-test', 'tile-preview-card');
   await expect(page.locator('[data-testid=tile-preview-handover] [data-variant=grouped]')).toBeVisible();
   await card.locator('[data-test=variant-handover-library]').click();
   await expect(page.locator('[data-testid=tile-preview-handover] [data-variant=library]')).toBeVisible();
@@ -974,7 +1050,10 @@ test('Vorschauen im Backoffice nutzen nur Beispieldaten: kein Aufruf an den AAS-
   await go(page, 'Kopfbereich');
   await expect(page.locator('[data-testid=header-preview] .hero__line')).toContainText('Musterwerk GmbH');
   await go(page, 'Kacheln');
-  await expect(page.locator('[data-testid=tile-preview-handover]')).toBeVisible();
+  for (const k of ['nameplate', 'technical', 'handover', 'carbon']) {
+    await page.locator(`[data-test=tiles-tab-${k}]`).click();
+    await expect(page.locator(`[data-testid=tile-preview-${k}]`)).toBeVisible();
+  }
   await go(page, 'Symbole');
   await expect(page.locator('[data-test=icon-map]')).toBeVisible();
   await go(page, 'Produktpass');

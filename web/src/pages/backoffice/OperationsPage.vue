@@ -14,7 +14,7 @@ const pocBanner = computed(() => admin.draft.value!.pocBanner);
 </script>
 
 <template>
-  <BoPageHead :title="t('backoffice.ops.title')" :sub="t('backoffice.ops.lead')" />
+  <BoPageHead :title="t('backoffice.ops.title')" />
 
   <section class="bo-card ops" data-test="poc-banner-settings">
     <h2 class="bo-card__title">{{ t('backoffice.ops.pocBanner') }}</h2>

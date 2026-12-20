@@ -227,7 +227,6 @@ const en: typeof de = {
     },
     server: {
       title: 'Connection',
-      lead: 'Where the viewer reads product data from.',
       baseUrl: 'Axon Core address',
       baseUrlHint: 'Base address of the AAS interface, e.g. https://rc.test.dti.neoception.dev/',
       idDomain: 'ID domain',
@@ -252,10 +251,8 @@ const en: typeof de = {
     },
     branding: {
       title: 'Branding',
-      lead: 'Colours, type, shapes and logos for all views.',
       export: 'Export tokens',
       presets: 'Templates',
-      presetsHint: 'Starting values. Every value stays editable.',
       custom: 'Custom design',
       colors: 'Colours',
       color: {
@@ -360,7 +357,6 @@ const en: typeof de = {
     },
     head: {
       title: 'Header',
-      lead: 'Design, details and key figures at the top of the product page.',
       layout: 'Design',
       variant: { stage: 'Stage', band: 'Colour band', compact: 'Compact' },
       variantDesc: {
@@ -395,9 +391,9 @@ const en: typeof de = {
     },
     tiles: {
       title: 'Tiles',
-      lead: 'Design of the four special tiles. The viewer shows all other submodels in full.',
       kind: { nameplate: 'Nameplate', handover: 'Documentation', technical: 'Technical data', carbon: 'Carbon footprint' },
       variantOf: 'Design: {name}',
+      tabs: 'Choose tile',
       sectionHead: 'Heading above the content',
       sectionHeadHint: 'Empty fields show the default text.',
       sectionEyebrow: 'Eyebrow',
@@ -421,7 +417,6 @@ const en: typeof de = {
     },
     icons: {
       title: 'Icons',
-      lead: 'One icon per submodel. Without an assignment, the default applies.',
       default: 'Default',
       defaultHint: 'For all submodels without an assignment.',
       change: 'Change',
@@ -445,7 +440,6 @@ const en: typeof de = {
     },
     footer: {
       title: 'Footer',
-      lead: 'Company, links, social media and legal notes.',
       enabled: 'Show footer',
       enabledHint: 'Off: only “Powered by AXON”, if switched on.',
       poweredBy: 'Show “Powered by AXON”',
@@ -481,13 +475,19 @@ const en: typeof de = {
       noLinks: 'No links yet.',
       legal: 'Legal notes',
       social: 'Social media',
+      socialNew: 'New channel',
+      socialEdit: 'Edit channel',
+      socialNetwork: 'Platform',
+      socialUrl: 'Link',
+      socialUrlInvalid: 'The link must start with https://.',
+      socialFull: 'At most {n} channels.',
+      socialEmpty: 'No channels yet.',
       copyright: 'Copyright',
       copyrightHint: "{'{year}'} is replaced by the current year.",
       preview: 'Preview',
     },
     dpp: {
       title: 'Product passport',
-      lead: 'Details and content of the digital product passport.',
       source: 'Source of the details',
       sourceSubmodel: 'From the product',
       sourceSubmodelHint: 'Every product brings a DppMetadata submodel. Without it, the viewer shows no passport.',
@@ -535,7 +535,6 @@ const en: typeof de = {
     },
     views: {
       title: 'Views',
-      lead: 'Which views visitors see and how content appears.',
       offered: 'Offered views',
       business: 'Business',
       businessHint: 'Tiles for customers and installers.',
@@ -564,7 +563,6 @@ const en: typeof de = {
     },
     ops: {
       title: 'Operations',
-      lead: 'Notices and tools for running the viewer.',
       pocBanner: 'Notice bar',
       pocBannerOn: 'Show bar',
       pocBannerHint: 'Orange bar at the very top of every page.',

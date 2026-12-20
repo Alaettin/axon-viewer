@@ -72,7 +72,7 @@ const tone = (st: Step['state']) => (st === 'ok' ? 'success' : st === 'fail' ? '
 </script>
 
 <template>
-  <BoPageHead :title="t('backoffice.server.title')" :sub="t('backoffice.server.lead')" />
+  <BoPageHead :title="t('backoffice.server.title')" />
 
   <div class="cols">
     <section class="bo-card cols__main">

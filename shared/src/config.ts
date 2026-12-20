@@ -231,7 +231,14 @@ export const footerLinkSchema = z.object({
   urls: z.object({ en: linkUrl.default(''), de: linkUrl.default('') }).nullable().default(null),
 });
 
-export const SOCIAL_NETWORKS = ['linkedin', 'youtube', 'x', 'instagram', 'facebook', 'xing'] as const;
+/** Plattformen für die Fußzeile; Namen und Symbole stehen in `web/src/domain/socialNetworks.ts` */
+export const SOCIAL_NETWORKS = [
+  'linkedin', 'xing', 'youtube', 'instagram', 'facebook', 'x', 'tiktok', 'threads', 'bluesky', 'mastodon', 'whatsapp', 'telegram', 'wechat',
+  'pinterest', 'reddit', 'discord', 'twitch', 'vimeo', 'snapchat', 'github', 'gitlab', 'spotify', 'soundcloud', 'medium', 'kununu', 'podcast', 'rss',
+] as const;
+export const MAX_SOCIAL = 12;
+/** Ein Eintrag je Plattform, eine Adresse für alle Sprachen, Reihenfolge wie gepflegt */
+export const socialLinkSchema = z.object({ network: z.enum(SOCIAL_NETWORKS), url: linkUrl.refine((u) => u !== '', 'Adresse fehlt') });
 
 export const footerSchema = z.object({
   enabled: z.boolean(),
@@ -246,7 +253,10 @@ export const footerSchema = z.object({
   }),
   columns: z.array(z.object({ title: i18nTextSchema, links: z.array(footerLinkSchema).max(8) })).max(4),
   legal: z.array(footerLinkSchema).max(6),
-  social: z.object(Object.fromEntries(SOCIAL_NETWORKS.map((n) => [n, linkUrl])) as Record<(typeof SOCIAL_NETWORKS)[number], typeof linkUrl>),
+  social: z
+    .array(socialLinkSchema)
+    .max(MAX_SOCIAL)
+    .refine((list) => new Set(list.map((s) => s.network)).size === list.length, 'Jede Plattform nur einmal'),
   copyright: i18nTextSchema,
   poweredBy: z.boolean(),
 });
@@ -323,7 +333,7 @@ export function defaultFooter(poweredBy = true): z.infer<typeof footerSchema> {
     company: { name: '', address: '', phone: '', email: '' },
     columns: [],
     legal: [],
-    social: Object.fromEntries(SOCIAL_NETWORKS.map((n) => [n, ''])) as Record<(typeof SOCIAL_NETWORKS)[number], string>,
+    social: [],
     copyright: { en: '', de: '' },
     poweredBy,
   };
@@ -422,6 +432,16 @@ function migrateConfig(raw: unknown): unknown {
   if (c.header && typeof c.header === 'object' && !('variant' in c.header)) c.header = { ...(c.header as object), variant: 'stage' };
   c.tiles ??= defaultTiles();
   c.footer ??= defaultFooter(poweredBy);
+  // bis 20.12.2026 war Social Media ein Objekt mit sechs festen Feldern; ausgefüllte werden zu Listeneinträgen
+  if (c.footer && typeof c.footer === 'object') {
+    const old = (c.footer as Record<string, unknown>).social;
+    if (old && typeof old === 'object' && !Array.isArray(old)) {
+      const social = Object.entries(old as Record<string, unknown>)
+        .filter(([, url]) => typeof url === 'string' && url !== '')
+        .map(([network, url]) => ({ network, url }));
+      c.footer = { ...(c.footer as object), social };
+    }
+  }
   c.tileVariants ??= defaultTileVariants();
   c.developer ??= { enabled: false };
   c.icons ??= defaultIcons();
@@ -478,6 +498,7 @@ export type TileSettings = z.infer<typeof tilesSchema>;
 export type FooterSettings = z.infer<typeof footerSchema>;
 export type FooterLink = z.infer<typeof footerLinkSchema>;
 export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
+export type SocialLink = z.infer<typeof socialLinkSchema>;
 export type ViewerConfig = z.infer<typeof viewerConfigSchema>;
 export type PresetValues = z.infer<typeof presetValuesSchema>;
 export type CustomPreset = z.infer<typeof customPresetSchema>;

@@ -31,7 +31,7 @@ watch(
 </script>
 
 <template>
-  <BoPageHead :title="t('backoffice.views.title')" :sub="t('backoffice.views.lead')" />
+  <BoPageHead :title="t('backoffice.views.title')" />
   <section class="bo-card views">
     <h2 class="bo-card__title">{{ t('backoffice.views.offered') }}</h2>
     <!-- Die letzte eingeschaltete Ansicht lässt sich nicht ausschalten -->

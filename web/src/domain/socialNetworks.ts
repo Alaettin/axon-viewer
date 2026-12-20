@@ -1,0 +1,63 @@
+import { mdiLinkedin, mdiPodcast } from '@mdi/js';
+import {
+  siBluesky,
+  siDiscord,
+  siFacebook,
+  siGithub,
+  siGitlab,
+  siInstagram,
+  siKununu,
+  siMastodon,
+  siMedium,
+  siPinterest,
+  siReddit,
+  siRss,
+  siSnapchat,
+  siSoundcloud,
+  siSpotify,
+  siTelegram,
+  siThreads,
+  siTiktok,
+  siTwitch,
+  siVimeo,
+  siWechat,
+  siWhatsapp,
+  siX,
+  siXing,
+  siYoutube,
+} from 'simple-icons';
+import type { SocialNetwork } from '@axon-viewer/shared';
+
+/**
+ * Name und Symbol (Pfad auf 24 × 24) je Plattform, für Fußzeile und Backoffice.
+ * Markenzeichen kommen aus simple-icons; LinkedIn fehlt dort und kommt wie Podcast aus @mdi/js.
+ */
+export const SOCIAL: Record<SocialNetwork, { name: string; icon: string }> = {
+  linkedin: { name: 'LinkedIn', icon: mdiLinkedin },
+  xing: { name: 'XING', icon: siXing.path },
+  youtube: { name: 'YouTube', icon: siYoutube.path },
+  instagram: { name: 'Instagram', icon: siInstagram.path },
+  facebook: { name: 'Facebook', icon: siFacebook.path },
+  x: { name: 'X', icon: siX.path },
+  tiktok: { name: 'TikTok', icon: siTiktok.path },
+  threads: { name: 'Threads', icon: siThreads.path },
+  bluesky: { name: 'Bluesky', icon: siBluesky.path },
+  mastodon: { name: 'Mastodon', icon: siMastodon.path },
+  whatsapp: { name: 'WhatsApp', icon: siWhatsapp.path },
+  telegram: { name: 'Telegram', icon: siTelegram.path },
+  wechat: { name: 'WeChat', icon: siWechat.path },
+  pinterest: { name: 'Pinterest', icon: siPinterest.path },
+  reddit: { name: 'Reddit', icon: siReddit.path },
+  discord: { name: 'Discord', icon: siDiscord.path },
+  twitch: { name: 'Twitch', icon: siTwitch.path },
+  vimeo: { name: 'Vimeo', icon: siVimeo.path },
+  snapchat: { name: 'Snapchat', icon: siSnapchat.path },
+  github: { name: 'GitHub', icon: siGithub.path },
+  gitlab: { name: 'GitLab', icon: siGitlab.path },
+  spotify: { name: 'Spotify', icon: siSpotify.path },
+  soundcloud: { name: 'SoundCloud', icon: siSoundcloud.path },
+  medium: { name: 'Medium', icon: siMedium.path },
+  kununu: { name: 'kununu', icon: siKununu.path },
+  podcast: { name: 'Podcast', icon: mdiPodcast },
+  rss: { name: 'RSS', icon: siRss.path },
+};

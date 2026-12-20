@@ -287,6 +287,41 @@ describe('Fußzeilen-Links je Sprache', () => {
   });
 });
 
+describe('Social Media in der Fußzeile', () => {
+  it('ist ab Werk leer; eine Liste aus Plattform und Adresse ist gültig', () => {
+    const cfg = defaultConfig();
+    expect(cfg.footer.social).toEqual([]);
+    cfg.footer.social = [
+      { network: 'tiktok', url: 'https://www.tiktok.com/@muster' },
+      { network: 'linkedin', url: 'https://www.linkedin.com/company/muster' },
+    ];
+    expect(viewerConfigSchema.parse(cfg).footer.social.map((s) => s.network)).toEqual(['tiktok', 'linkedin']);
+  });
+
+  it('weist doppelte Plattform, leere Adresse, unbekannte Plattform und javascript: ab', () => {
+    const bad = (social: unknown) => {
+      const raw = JSON.parse(JSON.stringify(defaultConfig()));
+      raw.footer.social = social;
+      return viewerConfigSchema.safeParse(raw).success;
+    };
+    expect(bad([{ network: 'x', url: 'https://x.com/a' }, { network: 'x', url: 'https://x.com/b' }])).toBe(false);
+    expect(bad([{ network: 'x', url: '' }])).toBe(false);
+    expect(bad([{ network: 'myspace', url: 'https://example.com' }])).toBe(false);
+    expect(bad([{ network: 'x', url: 'javascript:alert(1)' }])).toBe(false);
+    expect(bad([{ network: 'x', url: 'https://x.com/a' }])).toBe(true);
+  });
+
+  it('ältere Konfiguration mit sechs festen Feldern: ausgefüllte werden zu Einträgen in alter Reihenfolge', () => {
+    const raw = JSON.parse(JSON.stringify(defaultConfig()));
+    raw.footer.social = { linkedin: 'https://www.linkedin.com/company/muster', youtube: '', x: '', instagram: 'https://www.instagram.com/muster', facebook: '', xing: 'https://www.xing.com/pages/muster' };
+    expect(viewerConfigSchema.parse(raw).footer.social).toEqual([
+      { network: 'linkedin', url: 'https://www.linkedin.com/company/muster' },
+      { network: 'instagram', url: 'https://www.instagram.com/muster' },
+      { network: 'xing', url: 'https://www.xing.com/pages/muster' },
+    ]);
+  });
+});
+
 describe('Eingaben, die in URLs oder Links landen', () => {
   it('lässt keinen javascript:-Link in die Fußzeile', () => {
     const cfg = defaultConfig();

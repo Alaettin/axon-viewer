@@ -87,7 +87,7 @@ function addTag() {
 </script>
 
 <template>
-  <BoPageHead :title="t('backoffice.dpp.title')" :sub="t('backoffice.dpp.lead')" />
+  <BoPageHead :title="t('backoffice.dpp.title')" />
 
   <section class="bo-card dpp" data-test="dpp-source">
     <h2 class="bo-card__title">{{ t('backoffice.dpp.source') }}</h2>

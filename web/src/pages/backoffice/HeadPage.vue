@@ -81,7 +81,7 @@ const kpiName = (k: KpiDef) => textIn(k.label, locale.value) || (k.source.type =
 </script>
 
 <template>
-  <BoPageHead :title="t('backoffice.head.title')" :sub="t('backoffice.head.lead')" />
+  <BoPageHead :title="t('backoffice.head.title')" />
 
   <section class="bo-card" data-test="header-preview-card">
     <h2 class="bo-card__title">{{ t('backoffice.preview.title') }}</h2>

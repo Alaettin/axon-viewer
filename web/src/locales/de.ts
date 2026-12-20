@@ -226,7 +226,6 @@ export default {
     },
     server: {
       title: 'Verbindung',
-      lead: 'Woher der Viewer die Produktdaten liest.',
       baseUrl: 'Adresse von Axon Core',
       baseUrlHint: 'Basisadresse der AAS-Schnittstelle, z. B. https://rc.test.dti.neoception.dev/',
       idDomain: 'ID-Domain',
@@ -251,10 +250,8 @@ export default {
     },
     branding: {
       title: 'Branding',
-      lead: 'Farben, Schrift, Formen und Logos für alle Ansichten.',
       export: 'Tokens exportieren',
       presets: 'Vorlagen',
-      presetsHint: 'Startwerte. Jeder Wert bleibt danach änderbar.',
       custom: 'Eigene Gestaltung',
       colors: 'Farben',
       color: {
@@ -359,7 +356,6 @@ export default {
     },
     head: {
       title: 'Kopfbereich',
-      lead: 'Gestaltung, Angaben und Kennzahlen oben auf der Produktseite.',
       layout: 'Gestaltung',
       variant: { stage: 'Bühne', band: 'Farbfläche', compact: 'Kompakt' },
       variantDesc: {
@@ -394,9 +390,9 @@ export default {
     },
     tiles: {
       title: 'Kacheln',
-      lead: 'Gestaltung der vier Spezialkacheln. Alle übrigen Teilmodelle zeigt der Viewer vollständig.',
       kind: { nameplate: 'Typenschild', handover: 'Dokumentation', technical: 'Technische Daten', carbon: 'CO₂-Fußabdruck' },
       variantOf: 'Gestaltung: {name}',
+      tabs: 'Kachel wählen',
       sectionHead: 'Überschrift über den Inhalten',
       sectionHeadHint: 'Leere Felder zeigen den Standardtext.',
       sectionEyebrow: 'Dachzeile',
@@ -420,7 +416,6 @@ export default {
     },
     icons: {
       title: 'Symbole',
-      lead: 'Symbol je Teilmodell. Ohne Zuordnung gilt die Vorgabe.',
       default: 'Vorgabe',
       defaultHint: 'Für alle Teilmodelle ohne Zuordnung.',
       change: 'Ändern',
@@ -444,7 +439,6 @@ export default {
     },
     footer: {
       title: 'Fußzeile',
-      lead: 'Firma, Links, Social Media und Rechtliches.',
       enabled: 'Fußzeile anzeigen',
       enabledHint: 'Aus: nur „Powered by AXON“, falls eingeschaltet.',
       poweredBy: '„Powered by AXON“ anzeigen',
@@ -480,13 +474,19 @@ export default {
       noLinks: 'Noch keine Links.',
       legal: 'Rechtliches',
       social: 'Social Media',
+      socialNew: 'Neuer Kanal',
+      socialEdit: 'Kanal bearbeiten',
+      socialNetwork: 'Plattform',
+      socialUrl: 'Link',
+      socialUrlInvalid: 'Der Link muss mit https:// beginnen.',
+      socialFull: 'Höchstens {n} Kanäle.',
+      socialEmpty: 'Noch keine Kanäle.',
       copyright: 'Copyright',
       copyrightHint: "{'{year}'} wird durch das aktuelle Jahr ersetzt.",
       preview: 'Vorschau',
     },
     dpp: {
       title: 'Produktpass',
-      lead: 'Angaben und Inhalte des digitalen Produktpasses.',
       source: 'Herkunft der Angaben',
       sourceSubmodel: 'Aus dem Produkt',
       sourceSubmodelHint: 'Jedes Produkt bringt ein Teilmodell DppMetadata mit. Ohne dieses zeigt der Viewer keinen Pass.',
@@ -534,7 +534,6 @@ export default {
     },
     views: {
       title: 'Ansichten',
-      lead: 'Welche Ansichten Besucher sehen und wie Inhalte erscheinen.',
       offered: 'Angebotene Ansichten',
       business: 'Business',
       businessHint: 'Kacheln für Kunden und Monteure.',
@@ -563,7 +562,6 @@ export default {
     },
     ops: {
       title: 'Betrieb',
-      lead: 'Hinweise und Werkzeuge für den Betrieb des Viewers.',
       pocBanner: 'Hinweisleiste',
       pocBannerOn: 'Leiste anzeigen',
       pocBannerHint: 'Orange Leiste ganz oben auf jeder Seite.',

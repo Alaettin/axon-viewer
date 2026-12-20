@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { mdiAlphaX, mdiEmailOutline, mdiFacebook, mdiInstagram, mdiLinkedin, mdiPhoneOutline, mdiYoutube } from '@mdi/js';
-import { linkUrlIn, onColor, SOCIAL_NETWORKS, textIn, type FooterLink, type FooterSettings, type SocialNetwork } from '@axon-viewer/shared';
+import { mdiEmailOutline, mdiPhoneOutline } from '@mdi/js';
+import { linkUrlIn, onColor, textIn, type FooterLink, type FooterSettings } from '@axon-viewer/shared';
 import { usePublicConfig } from '../../composables/usePublicConfig';
+import { SOCIAL } from '../../domain/socialNetworks';
 import PoweredBy from './PoweredBy.vue';
 
 /**
@@ -18,9 +19,7 @@ const { config } = usePublicConfig();
 const f = computed(() => props.footer ?? config.value.footer);
 const bg = computed(() => f.value.background ?? props.hero ?? config.value.branding.hero);
 const fg = computed(() => onColor(bg.value));
-const ICONS: Partial<Record<SocialNetwork, string>> = { linkedin: mdiLinkedin, youtube: mdiYoutube, x: mdiAlphaX, instagram: mdiInstagram, facebook: mdiFacebook };
-const NAMES: Record<SocialNetwork, string> = { linkedin: 'LinkedIn', youtube: 'YouTube', x: 'X', instagram: 'Instagram', facebook: 'Facebook', xing: 'XING' };
-const social = computed(() => SOCIAL_NETWORKS.filter((n) => f.value.social[n]).map((n) => ({ n, url: f.value.social[n], icon: ICONS[n], name: NAMES[n] })));
+const social = computed(() => f.value.social.map((s) => ({ n: s.network, url: s.url, ...SOCIAL[s.network] })));
 const resolve = (l: FooterLink) => {
   const url = linkUrlIn(l, locale.value);
   return { label: textIn(l.label, locale.value) || url, url };
@@ -63,9 +62,8 @@ const tel = (p: string) => `tel:${p.replace(/[^\d+]/g, '')}`;
       </div>
 
       <div v-if="social.length" class="vf__social">
-        <a v-for="s in social" :key="s.n" :href="s.url" target="_blank" rel="noopener" :aria-label="s.name" :title="s.name" class="vf__icon">
-          <svg v-if="s.icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="s.icon" /></svg>
-          <span v-else class="vf__icon-text" aria-hidden="true">{{ s.name }}</span>
+        <a v-for="s in social" :key="s.n" :href="s.url" target="_blank" rel="noopener" :aria-label="s.name" :title="s.name" class="vf__icon" :data-social="s.n">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="s.icon" /></svg>
         </a>
       </div>
 
@@ -182,11 +180,6 @@ const tel = (p: string) => `tel:${p.replace(/[^\d+]/g, '')}`;
   width: 20px;
   height: 20px;
   fill: currentColor;
-}
-.vf__icon-text {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
 }
 .vf__bottom {
   display: flex;

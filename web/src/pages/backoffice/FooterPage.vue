@@ -5,7 +5,7 @@
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { SOCIAL_NETWORKS, textIn, type FooterLink, type I18nText } from '@axon-viewer/shared';
+import { MAX_SOCIAL, SOCIAL_NETWORKS, textIn, type FooterLink, type I18nText, type SocialNetwork } from '@axon-viewer/shared';
 import BoPageHead from '../../components/backoffice/BoPageHead.vue';
 import EntryForm from '../../components/backoffice/EntryForm.vue';
 import EntryRow from '../../components/backoffice/EntryRow.vue';
@@ -16,6 +16,7 @@ import AvSelect from '../../components/ds/AvSelect.vue';
 import AvSwitch from '../../components/ds/AvSwitch.vue';
 import ViewerFooter from '../../components/viewer/ViewerFooter.vue';
 import { useAdminStore } from '../../di/inject';
+import { SOCIAL } from '../../domain/socialNetworks';
 
 const MAX_COLUMNS = 4;
 const MAX_LINKS = 8;
@@ -26,7 +27,6 @@ const draft = computed(() => admin.draft.value!);
 const f = computed(() => draft.value.footer);
 
 const okUrl = (u: string) => u === '' || /^(https?:\/\/|mailto:|tel:)/i.test(u);
-const NAMES: Record<string, string> = { linkedin: 'LinkedIn', youtube: 'YouTube', x: 'X', instagram: 'Instagram', facebook: 'Facebook', xing: 'XING' };
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const hasText = (x: I18nText) => !!(x.en.trim() || (x.de ?? '').trim());
 
@@ -128,10 +128,47 @@ function removeLink(tg: Target, i: number) {
 const linkName = (l: FooterLink) => textIn(l.label, locale.value) || l.url;
 const linkUrl = (l: FooterLink) => (l.urls ? [l.urls.de, l.urls.en].filter(Boolean).join(' · ') : l.url);
 const isEditing = (tg: Target, i: number) => linkEdit.value?.target === tg && linkEdit.value.index === i;
+
+/* Social Media: Plattform wählen, ein Link für alle Sprachen; jede Plattform einmal */
+const socialEdit = ref<number | null>(null);
+const socialForm = ref<{ network: SocialNetwork | null; url: string }>({ network: null, url: '' });
+const socialTaken = (n: SocialNetwork) => f.value.social.some((s, i) => s.network === n && i !== socialEdit.value);
+const socialUrlOk = computed(() => /^https?:\/\/\S+$/i.test(socialForm.value.url.trim()));
+const socialValid = computed(() => !!socialForm.value.network && !socialTaken(socialForm.value.network) && socialUrlOk.value);
+const socialBlocked = computed(() => (socialEdit.value === null && f.value.social.length >= MAX_SOCIAL ? t('backoffice.footer.socialFull', { n: MAX_SOCIAL }) : null));
+function resetSocial() {
+  socialEdit.value = null;
+  socialForm.value = { network: null, url: '' };
+}
+function submitSocial() {
+  const entry = { network: socialForm.value.network!, url: socialForm.value.url.trim() };
+  if (socialEdit.value === null) f.value.social.push(entry);
+  else f.value.social.splice(socialEdit.value, 1, entry);
+  resetSocial();
+}
+function editSocial(i: number) {
+  socialEdit.value = i;
+  socialForm.value = { ...f.value.social[i]! };
+}
+function removeSocial(i: number) {
+  f.value.social.splice(i, 1);
+  resetSocial();
+}
+function moveSocial(i: number, d: -1 | 1) {
+  move(f.value.social, i, d);
+  resetSocial();
+}
 </script>
 
 <template>
-  <BoPageHead :title="t('backoffice.footer.title')" :sub="t('backoffice.footer.lead')" />
+  <BoPageHead :title="t('backoffice.footer.title')" />
+
+  <section :aria-label="t('backoffice.footer.preview')" class="pv" data-test="footer-preview">
+    <span class="pv__title">{{ t('backoffice.footer.preview') }}</span>
+    <div class="pv__frame">
+      <ViewerFooter :footer="f" :hero="draft.branding.hero" />
+    </div>
+  </section>
 
   <section class="bo-card">
     <AvSwitch v-model="f.enabled" :label="t('backoffice.footer.enabled')" :hint="t('backoffice.footer.enabledHint')" data-test="footer-enabled" />
@@ -252,14 +289,59 @@ const isEditing = (tg: Target, i: number) => linkEdit.value?.target === tg && li
       </div>
     </section>
 
-    <section class="bo-card">
+    <section class="bo-card" data-test="footer-social">
       <h2 class="bo-card__title">{{ t('backoffice.footer.social') }}</h2>
-      <div class="grid2">
-        <label v-for="n in SOCIAL_NETWORKS" :key="n" class="bo-field">
-          <span class="bo-field__label">{{ NAMES[n] }}</span>
-          <AvInput v-model="f.social[n]" class="mono" :invalid="!okUrl(f.social[n])" maxlength="500" placeholder="https://" />
+      <EntryForm :title="socialEdit === null ? t('backoffice.footer.socialNew') : t('backoffice.footer.socialEdit')" :valid="socialValid" :editing="socialEdit !== null" :blocked="socialBlocked" @submit="submitSocial" @cancel="resetSocial">
+        <div class="bo-field">
+          <span id="social-network" class="bo-field__label">{{ t('backoffice.footer.socialNetwork') }}</span>
+          <div class="nets" role="radiogroup" aria-labelledby="social-network">
+            <button
+              v-for="n in SOCIAL_NETWORKS"
+              :key="n"
+              type="button"
+              role="radio"
+              class="net"
+              :class="{ 'is-active': socialForm.network === n }"
+              :aria-checked="socialForm.network === n"
+              :disabled="socialTaken(n)"
+              :title="SOCIAL[n].name"
+              :data-network="n"
+              @click="socialForm.network = n"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="SOCIAL[n].icon" /></svg>
+              <span>{{ SOCIAL[n].name }}</span>
+            </button>
+          </div>
+        </div>
+        <label class="bo-field">
+          <span class="bo-field__label">{{ t('backoffice.footer.socialUrl') }}</span>
+          <AvInput v-model="socialForm.url" class="mono" :invalid="!!socialForm.url && !socialUrlOk" maxlength="500" placeholder="https://" data-test="social-url" />
+          <span v-if="socialForm.url && !socialUrlOk" class="bo-field__error">{{ t('backoffice.footer.socialUrlInvalid') }}</span>
         </label>
-      </div>
+      </EntryForm>
+      <ol v-if="f.social.length" class="bo-list">
+        <EntryRow
+          v-for="(s, si) in f.social"
+          :key="s.network"
+          :name="SOCIAL[s.network].name"
+          :active="socialEdit === si"
+          sortable
+          :first="si === 0"
+          :last="si === f.social.length - 1"
+          data-test="social-row"
+          @edit="editSocial(si)"
+          @remove="removeSocial(si)"
+          @up="moveSocial(si, -1)"
+          @down="moveSocial(si, 1)"
+        >
+          <svg class="net-icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="SOCIAL[s.network].icon" /></svg>
+          <span class="entry">
+            <span class="entry__name">{{ SOCIAL[s.network].name }}</span>
+            <span class="bo-id">{{ s.url }}</span>
+          </span>
+        </EntryRow>
+      </ol>
+      <p v-else class="bo-empty">{{ t('backoffice.footer.socialEmpty') }}</p>
     </section>
 
     <section class="bo-card">
@@ -268,13 +350,6 @@ const isEditing = (tg: Target, i: number) => linkEdit.value?.target === tg && li
       <p class="bo-note">{{ t('backoffice.footer.copyrightHint') }}</p>
     </section>
   </template>
-
-  <section :aria-label="t('backoffice.footer.preview')" class="pv">
-    <span class="pv__title">{{ t('backoffice.footer.preview') }}</span>
-    <div class="pv__frame">
-      <ViewerFooter :footer="f" :hero="draft.branding.hero" />
-    </div>
-  </section>
 </template>
 
 <style scoped>
@@ -321,6 +396,54 @@ textarea.av-input {
   font-size: 12px;
   color: #5c5f6b;
 }
+.nets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 6px;
+}
+.net {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  background: #ffffff;
+  border: 1px solid #e3e4e7;
+  border-radius: 6px;
+  text-align: center;
+  font-size: 12px;
+  color: #43454f;
+}
+.net svg {
+  width: 22px;
+  height: 22px;
+  fill: #1b1d26;
+}
+.net:hover {
+  border-color: #1b1d26;
+}
+.net.is-active {
+  border-color: #00a587;
+  box-shadow: inset 0 0 0 1px #00a587;
+}
+.net:focus-visible {
+  outline: 2px solid #1c5db3;
+  outline-offset: 2px;
+}
+.net:disabled {
+  cursor: default;
+  opacity: 0.35;
+  border-color: #e3e4e7;
+}
+.net-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: #1b1d26;
+}
 .links-group {
   display: flex;
   flex-direction: column;
@@ -330,7 +453,6 @@ textarea.av-input {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-top: 8px;
 }
 .pv__title {
   font-size: 16px;
@@ -344,6 +466,13 @@ textarea.av-input {
 @media (max-width: 759px) {
   .grid2 {
     grid-template-columns: 1fr;
+  }
+  /* Schmal: kleinere Zellen, sonst steht das Raster in zwei Spalten und das Formular wird sehr lang */
+  .nets {
+    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  }
+  .net {
+    font-size: 11px;
   }
 }
 </style>
