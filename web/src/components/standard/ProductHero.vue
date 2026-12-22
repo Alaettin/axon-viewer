@@ -349,6 +349,8 @@ const downloadLabel = computed(() => t(props.downloading ? 'standard.downloading
   gap: 0;
   --av-text: #1b1d26;
   --av-muted: #5e606c;
+  /* die Farbfläche hellt --av-link für ihren dunklen Grund auf; auf der weißen Karte wieder dunkel */
+  --av-link: #5e606c;
 }
 /* Mit Banner schließt er direkt an die Farbfläche an; die Karte ragt dann nicht in den Inhalt */
 .is-band.has-banner .hero {

@@ -308,7 +308,7 @@ const status = computed(() => (props.state === 'idle' ? t('standard.tile.notLoad
   flex: 0 0 auto;
   width: 36px;
   height: 36px;
-  border-radius: 999px;
+  border-radius: var(--av-button-radius);
   position: relative;
   transition: background 160ms var(--av-ease);
 }
@@ -334,7 +334,7 @@ const status = computed(() => (props.state === 'idle' ? t('standard.tile.notLoad
   gap: 2px;
   padding: 3px;
   background: #efefef;
-  border-radius: 999px;
+  border-radius: var(--av-button-radius);
   cursor: default;
 }
 .ts__view button {
@@ -346,7 +346,7 @@ const status = computed(() => (props.state === 'idle' ? t('standard.tile.notLoad
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 999px;
+  border-radius: var(--av-button-radius);
   font-size: 13px;
   font-weight: 600;
   color: var(--av-muted);
@@ -406,7 +406,7 @@ const status = computed(() => (props.state === 'idle' ? t('standard.tile.notLoad
 .ts__plus {
   width: 40px;
   height: 40px;
-  border-radius: 999px;
+  border-radius: var(--av-button-radius);
   border: 1px solid var(--av-line-strong);
   display: flex;
   align-items: center;

@@ -114,7 +114,7 @@ const hasEclass = computed(() => rows.value.some((r) => r.eclass));
   padding: 0 16px;
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
+  border-radius: var(--av-button-radius);
   border: 1px solid var(--av-line-strong);
   font-size: 14px;
   font-weight: 600;

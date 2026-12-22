@@ -111,7 +111,7 @@ const submodelsLoading = computed(() => progress.value.done < progress.value.tot
       </main>
 
       <!-- Mobil -->
-      <div v-else class="mmain">
+      <main v-else class="mmain">
         <v-progress-linear v-if="submodelsLoading" indeterminate color="primary" height="2" />
         <ElementList
           :submodels="submodels"
@@ -125,7 +125,7 @@ const submodelsLoading = computed(() => progress.value.done < progress.value.tot
           <ElementDetails :sm="selSm" :path="selPath" :el="selEl" :shell-id-short="shell.idShort ?? shell.id" :base-url="api.baseUrl" compact />
           <RawPanel :api="api" :sm="selSm" :sm-raw="selRaw" :path="selPath" :el="selEl" compact />
         </template>
-      </div>
+      </main>
     </template>
 
     <ViewerFooter />
@@ -137,8 +137,12 @@ const submodelsLoading = computed(() => progress.value.done < progress.value.tot
   /* füllt die Höhe unter der Hinweisleiste; v-application__wrap ist eine Spalte mit 100dvh */
   flex: 1 0 auto;
   background: var(--av-bg);
+  display: flex;
+  flex-direction: column;
 }
 .main {
+  flex: 1 0 auto;
+  width: 100%;
   max-width: 1600px;
   margin: 0 auto;
   padding: 20px 24px 48px;
@@ -155,6 +159,7 @@ const submodelsLoading = computed(() => progress.value.done < progress.value.tot
   color: #43454f;
 }
 .mmain {
+  flex: 1 0 auto;
   padding-bottom: 32px;
 }
 </style>

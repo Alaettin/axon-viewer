@@ -21,6 +21,7 @@ import {
   type SemanticMatcher,
 } from './aasHelpers';
 import { buildDataTree, readableValue, type DataNode } from './dataTree';
+import type { SlotKey } from './submodelHint';
 import { resolveKpis, resolveSlot, type ResolvedKpi } from './headerModel';
 
 export interface Field {
@@ -132,6 +133,8 @@ export interface BuildContext {
   tiles?: TileSettings;
   /** Kopfquellen laden noch: keine Ersatzwerte (idShort, Item-ID) einsetzen */
   headerPending?: boolean;
+  /** Plätze mit AAS-Fundstelle, deren Teilmodell noch lädt (waitingSlots) */
+  waitingSlots?: ReadonlySet<SlotKey>;
 }
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\/+$/, '');
@@ -529,13 +532,14 @@ export function buildStandardModel(shell: AssetAdministrationShell, submodels: S
   const np = npSource?.submodelElements;
   const L = ctx.locale;
 
-  const manufacturer = resolveSlot(header.line1, submodels, L, () => first(np, NP.manufacturer, L));
-  const family = resolveSlot(header.line2, submodels, L, () => first(np, NP.family, L));
+  const waits = (key: SlotKey) => !!ctx.waitingSlots?.has(key);
+  const manufacturer = resolveSlot(header.line1, submodels, L, () => first(np, NP.manufacturer, L), waits('line1'));
+  const family = resolveSlot(header.line2, submodels, L, () => first(np, NP.family, L), waits('line2'));
   // Ersatzwerte erst, wenn die Quelle fertig oder fehlgeschlagen ist
   const pending = !!ctx.headerPending;
-  const designation = resolveSlot(header.title, submodels, L, () => first(np, NP.designation, L)) ?? (pending ? undefined : (shell.idShort ?? ctx.itemId));
+  const designation = resolveSlot(header.title, submodels, L, () => first(np, NP.designation, L), waits('title')) ?? (pending ? undefined : (shell.idShort ?? ctx.itemId));
   // Seriennummer ist die Item-ID: unter ihr kennt Axon Core das Produkt, das Typenschild kann abweichen
-  const serial = resolveSlot(header.serial, submodels, L, () => ctx.itemId);
+  const serial = resolveSlot(header.serial, submodels, L, () => ctx.itemId, waits('serial'));
 
   const model: StandardModel = {
     hero: {

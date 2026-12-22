@@ -29,7 +29,7 @@ const per = computed(() => (props.carbon.reference ? t('standard.carbon.perRef',
         <span class="cp__name">{{ name(p) }}</span>
         <span class="cp__value">{{ p.label }} kg</span>
         <span class="cp__track"><span :style="{ width: width(p), background: partColor(i) }" /></span>
-        <span v-if="p.phases.length" class="cp__meta">{{ t('standard.carbon.phases', { list: phaseRange(p, t('standard.carbon.to')) }) }}</span>
+        <span v-if="p.phases.length && stageOf(p)" class="cp__meta">{{ t('standard.carbon.phases', { list: phaseRange(p, t('standard.carbon.to')) }) }}</span>
       </div>
       <div v-if="carbon.published || carbon.expires" class="cp__dates">
         <span v-if="carbon.published">{{ t('standard.carbon.published') }} <b>{{ carbon.published }}</b></span>

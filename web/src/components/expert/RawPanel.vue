@@ -119,7 +119,7 @@ const copyCurl = () => copy(`curl -H "Accept: application/json" "${fullUrl.value
           <span>{{ t('common.loading') }}</span>
         </template>
       </div>
-      <div class="mono raw__code" :class="{ 'is-local': fromLocal }">
+      <div class="mono raw__code" :class="{ 'is-local': fromLocal }" tabindex="0" role="region" aria-label="JSON" data-test="raw-code">
         <div v-for="(l, i) in rendered.lines" :key="i" class="raw__line">{{ l.indent }}<span class="raw__key">{{ l.key }}</span><span :class="l.isString ? 'raw__str' : 'raw__other'">{{ l.value }}</span></div>
         <div v-if="rendered.truncated" class="raw__line raw__other">… +{{ rendered.truncated }}</div>
       </div>
@@ -211,6 +211,10 @@ const copyCurl = () => copy(`curl -H "Accept: application/json" "${fullUrl.value
   overflow: auto;
   flex: 1 1 auto;
   min-height: 120px;
+}
+.raw__code:focus-visible {
+  outline: 2px solid #8fb6ec;
+  outline-offset: -2px;
 }
 .raw__code.is-local {
   opacity: 0.75;

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { mockDppSubmodel, mockRc } from './rcMock';
+import { mockDppSubmodel, mockFullNameplate, mockRc, NAMEPLATE_DESIGNATION } from './rcMock';
 
 const BASE_URL = 'https://rc.test.dti.neoception.dev/';
 const ITEM = 'VNDP77EV202504291';
@@ -121,6 +121,69 @@ test('Kopf zeigt während des Ladens Platzhalter, nie den idShort der Schale', a
   await expect(page.locator('.hero__title')).toHaveText('Base');
   await expect(page.locator('[data-test=hero-serial]')).toHaveText(ITEM);
   await expect(page.locator('.ph.is-pending')).toHaveCount(0);
+});
+
+test('Kopf: Titel aus einem anderen Teilmodell zeigt nie den Zwischenwert aus dem Typenschild, Beschriftung auf der Karte lesbar', async ({ page, context }) => {
+  test.skip(process.env.E2E_MOCK !== '1', 'braucht ein Typenschild mit Produktbezeichnung aus dem Mock');
+  await mockFullNameplate(context);
+  // Kopf nur für diesen Test umstellen, ohne die Konfiguration des Servers zu ändern
+  await page.route('**/api/config', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.config.header.variant = 'band';
+    body.config.header.title = { mode: 'aas', submodel: 'US11381_Units', property: 'Spannung' };
+    await route.fulfill({ response: res, json: body });
+  });
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('https://rc.test.dti.neoception.dev/submodels/**', async (route) => {
+    if (Buffer.from(new URL(route.request().url()).pathname.split('/')[2]!, 'base64url').toString().includes('US11381_Units')) await held;
+    await route.fallback();
+  });
+  await page.goto(`/${ITEM}`);
+  // das Typenschild ist da, der Titel wartet trotzdem auf seine Quelle
+  await expect(page.locator('.hero__line')).toContainText('VoltaNova GmbH');
+  await expect(page.locator('.hero .sk--title')).toBeVisible();
+  await expect(page.locator('.hero__title')).toHaveCount(0);
+  await expect(page.locator('.hero')).not.toContainText(NAMEPLATE_DESIGNATION);
+  release();
+  await expect(page.locator('.hero__title')).toContainText('230');
+  await expect(page.locator('.hero .sk--title')).toHaveCount(0);
+  // Bildkarte ist weiß: Beschriftung dunkel, nicht im hellen Ton der Farbfläche
+  await expect(page.locator('.hero__caption .eyebrow')).toHaveCSS('color', 'rgb(94, 96, 108)');
+});
+
+test('Typenschild: Kennzeichnung zeigt ihren Namen, bis das Bild da ist', async ({ page, context }) => {
+  test.skip(process.env.E2E_MOCK !== '1', 'die Kennzeichnungen auf rc haben keine Bilddatei');
+  await mockFullNameplate(context);
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('https://rc.test.dti.neoception.dev/**/attachment', async (route) => {
+    await held;
+    await route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30"/></svg>' });
+  });
+  await page.goto(`/${ITEM}`);
+  const marks = page.locator('.nf__marks li');
+  await expect(marks.filter({ has: page.locator('img') }).first()).toBeVisible();
+  const withImage = marks.filter({ has: page.locator('img') }).first();
+  await expect(withImage.locator('.nf__mark-name')).toBeVisible();
+  await expect(withImage.locator('.nf__mark-name')).not.toBeEmpty();
+  await expect(withImage.locator('img')).toBeHidden();
+  release();
+  await expect(withImage.locator('img')).toBeVisible();
+  await expect(withImage.locator('.nf__mark-name')).toHaveCount(0);
+});
+
+test('kurze Seiten: Fußzeile oder Inhalt reicht bis unten; Zustandsseiten haben main', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1400 });
+  for (const [path, ready] of [['/', '#start-q'], ['/GIBTESNICHT123', '[data-test=new-search]'], ['/GIBTESNICHT123/experte', '[data-test=new-search]'], [`/${ITEM}/experte`, '.ed']] as const) {
+    await page.goto(path);
+    await expect(page.locator(ready)).toBeVisible();
+    await expect(page.locator('main')).toHaveCount(1);
+    // unterhalb von main (und Schmuckgrafik, Fußzeile) bleibt kein leerer Streifen
+    const gap = await page.locator('.page').evaluate((el) => innerHeight - el.lastElementChild!.getBoundingClientRect().bottom);
+    expect(Math.round(gap), path).toBeLessThanOrEqual(0);
+  }
 });
 
 test('Adressen des alten Viewers (/at/ und /aas?itemId=) führen auf das Produkt', async ({ page }) => {

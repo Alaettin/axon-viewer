@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { defaultHeader } from '@axon-viewer/shared';
 import { buildStandardModel } from '../src/domain/standardModel';
 import type { AssetAdministrationShell, Submodel } from '../src/domain/aasTypes';
 import rc from './fixtures/rc-VNDP77EV202504291.json';
@@ -108,6 +109,24 @@ describe('Standard-Ansicht aus nachgebauten IDTA-Teilmodellen', () => {
 describe('Kopf während des Ladens', () => {
   const { shell } = rc as unknown as Fixture;
   const ctx = { baseUrl: RC, locale: 'de', itemId: 'VNDP77EV202504291' };
+
+  it('Titel mit AAS-Fundstelle: kein Zwischenwert aus dem Typenschild, solange ihr Teilmodell lädt', () => {
+    const { submodels } = rc as unknown as Fixture;
+    const units = submodels.find((s) => s.idShort === 'US11381_Units')!;
+    // Das Fixture hat keine Produktbezeichnung; ohne sie gäbe es keinen Zwischenwert, der aufblitzen könnte
+    const others = submodels
+      .filter((s) => s !== units)
+      .map((s) => (s.idShort === 'Nameplate' ? { ...s, submodelElements: [...s.submodelElements!, { modelType: 'Property', idShort: 'ManufacturerProductDesignation', value: 'Ersatztitel' }] } : s));
+    const el = units.submodelElements!.find((e) => e.modelType === 'Property')!;
+    const header = { ...defaultHeader(), title: { mode: 'aas' as const, submodel: 'US11381_Units', property: el.idShort! } };
+    const waiting = { ...ctx, header, headerPending: true, waitingSlots: new Set(['title'] as const) };
+    expect(buildStandardModel(shell, others, waiting).hero.designation).toBeUndefined();
+    // die übrigen Plätze warten nicht mit
+    expect(buildStandardModel(shell, others, waiting).hero.manufacturer).toBeTruthy();
+    expect(buildStandardModel(shell, [...others, units], { ...ctx, header }).hero.designation).toContain(String(el.value));
+    // liefert die Fundstelle nichts, greift nach dem Laden die eingebaute Regel
+    expect(buildStandardModel(shell, others, { ...ctx, header }).hero.designation).toBe('Ersatztitel');
+  });
 
   it('setzt keinen idShort ein, solange eine Kopfquelle lädt; die Seriennummer ist sofort die Item-ID', () => {
     const m = buildStandardModel(shell, [], { ...ctx, headerPending: true });

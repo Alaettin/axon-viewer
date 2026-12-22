@@ -58,7 +58,8 @@ const ids = computed<Fact[]>(() => {
       <div class="pass__head">
         <div class="pass__titles">
           <span class="eyebrow">{{ t('dpp.eyebrow') }}</span>
-          <h1 class="pass__title">{{ title }}</h1>
+          <h1 v-if="title" class="pass__title">{{ title }}</h1>
+          <span v-else class="av-sk pass__title-sk" aria-hidden="true" />
         </div>
         <div class="pass__status">
           <span class="pass__status-label">{{ t('dpp.field.status') }}</span>
@@ -124,6 +125,10 @@ const ids = computed<Fact[]>(() => {
   letter-spacing: -0.01em;
   font-weight: var(--av-heading-weight);
   overflow-wrap: anywhere;
+}
+.pass__title-sk {
+  width: min(360px, 80vw);
+  height: 48px;
 }
 .pass__status {
   display: flex;
@@ -213,7 +218,7 @@ a.idrow__text {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
+  border-radius: var(--av-button-radius);
 }
 .idrow__copy:hover {
   background: var(--av-line);
@@ -233,6 +238,9 @@ a.idrow__text {
   }
   .pass__title {
     font-size: 28px;
+  }
+  .pass__title-sk {
+    height: 31px;
   }
   .idrow {
     grid-template-columns: minmax(0, 1fr);

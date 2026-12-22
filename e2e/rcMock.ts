@@ -113,3 +113,22 @@ export async function mockDppSubmodel(context: BrowserContext, opts: { missing?:
     return route.fallback();
   });
 }
+
+/**
+ * Zusätzlich zu mockRc: ein vollständigeres Typenschild. Die CE-Kennzeichnung hat eine Bilddatei (im Fixture
+ * ein PDF), und es gibt eine Produktbezeichnung (fehlt im Fixture; ohne sie kann kein Ersatztitel aufblitzen).
+ */
+export const NAMEPLATE_DESIGNATION = 'Ersatztitel aus dem Typenschild';
+export async function mockFullNameplate(context: BrowserContext) {
+  const nameplate = structuredClone(fixture.submodels.find((s) => s.id.includes('/sm/Nameplate'))!);
+  const file = elementAt(nameplate.submodelElements, 'Markings[1].MarkingFile') as (El & { contentType?: string }) | undefined;
+  if (!file) throw new Error('Fixture ohne Markings[1].MarkingFile');
+  file.value = '/aasx/suppl/ce.svg';
+  file.contentType = 'image/svg+xml';
+  nameplate.submodelElements!.push({ modelType: 'MultiLanguageProperty', idShort: 'ManufacturerProductDesignation', value: [{ language: 'de', text: NAMEPLATE_DESIGNATION }] });
+  await context.route('https://rc.test.dti.neoception.dev/submodels/**', async (route) => {
+    const [, , id, ...rest] = new URL(route.request().url()).pathname.split('/');
+    if (route.request().method() === 'GET' && fromB64(id!) === nameplate.id && !rest.length) return json(route, 200, nameplate);
+    return route.fallback();
+  });
+}

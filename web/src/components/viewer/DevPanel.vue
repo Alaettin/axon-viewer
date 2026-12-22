@@ -146,7 +146,6 @@ const settings = computed(() => {
       class="dev-tab"
       :aria-expanded="open"
       aria-controls="dev-panel"
-      :aria-label="open ? t('dev.close') : t('dev.open')"
       :title="open ? t('dev.close') : t('dev.open')"
       data-test="dev-toggle"
       @click="togglePanel"
@@ -684,6 +683,21 @@ const settings = computed(() => {
   overflow: hidden;
 }
 @media (max-width: 600px) {
+  /* unten statt mittig und nur mit Symbol: verdeckt sonst QR-Code und Pfeile */
+  .dev-tab {
+    top: auto;
+    bottom: 12px;
+    left: -36px;
+    width: 36px;
+    transform: none;
+  }
+  .dev-tab__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   .dev__sum {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

@@ -20,7 +20,7 @@ import { useIsMobile } from '../composables/useIsMobile';
 import { useLayout } from '../composables/useLayout';
 import { devState } from '../stores/devState';
 import { buildStandardModel } from '../domain/standardModel';
-import { headerUses } from '../domain/submodelHint';
+import { headerPending, headerUses, waitingSlots } from '../domain/submodelHint';
 import { buildTileList } from '../domain/tileList';
 import { dppFromConfig, dppFromSubmodel, inContent, isDppMetadataHint, type DppMeta } from '../domain/dppModel';
 import { isNotFound } from '../domain/aasErrors';
@@ -76,11 +76,13 @@ const model = computed(() =>
         itemId: itemId.value,
         header: config.value.header,
         tiles: config.value.tiles,
-        headerPending: false,
+        headerPending: headerPending(results.value, config.value.header),
+        waitingSlots: waitingSlots(results.value, config.value.header),
       })
     : null,
 );
-const title = computed(() => model.value?.hero.designation || itemId.value);
+/* leer, solange die Quelle des Titels lädt; der Pass zeigt dann einen Platzhalter */
+const title = computed(() => model.value?.hero.designation || (model.value?.hero.pending ? '' : itemId.value));
 
 /* Bereiche: nur die Inhalte des Passes, in ihrer Reihenfolge; das DppMetadata selbst nicht */
 const tiles = computed(() => {
@@ -148,7 +150,7 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
     <main v-else-if="meta === null" class="main">
       <div class="empty" data-test="dpp-none">
         <span class="eyebrow">{{ t('dpp.eyebrow') }}</span>
-        <h1 class="empty__title">{{ title }}</h1>
+        <h1 class="empty__title">{{ title || itemId }}</h1>
         <p class="empty__text">{{ t('dpp.noPassport') }}</p>
       </div>
     </main>
@@ -254,7 +256,7 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
   color: var(--av-muted);
   background: #ffffff;
   padding: 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--av-button-radius);
 }
 .status__spin {
   width: 12px;

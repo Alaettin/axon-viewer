@@ -2,9 +2,20 @@ import type { CarbonPart } from '../../../domain/standardModel';
 
 type Stage = 'production' | 'transport' | 'installation' | 'use' | 'endOfLife' | 'beyond';
 
+/** Phasenkürzel einzeln: ein Bereich in einem Eintrag („A1-A3“) zählt wie A1, A2, A3 */
+function codesOf(p: CarbonPart): string[] {
+  return p.phases.flatMap((x) => {
+    const c = x.trim().toUpperCase();
+    const m = /^([A-D])(\d)\s*[-\u2013]\s*\1(\d)$/.exec(c);
+    const from = Number(m?.[2]);
+    const to = Number(m?.[3]);
+    return m && from < to ? Array.from({ length: to - from + 1 }, (_, i) => `${m[1]}${from + i}`) : [c];
+  });
+}
+
 /** Lebensphase nach EN 15804 aus den Phasenkürzeln (A1 … D); gemischte Teile bleiben ohne Namen */
 export function stageOf(p: CarbonPart): Stage | undefined {
-  const codes = p.phases.map((x) => x.trim().toUpperCase());
+  const codes = codesOf(p);
   if (!codes.length) return p.kind === 'tcf' ? 'transport' : 'production';
   const stage = (c: string): Stage | undefined =>
     /^A[1-3]$/.test(c) ? 'production' : c === 'A4' ? 'transport' : c === 'A5' ? 'installation' : /^B\d?$/.test(c) ? 'use' : /^C\d?$/.test(c) ? 'endOfLife' : c === 'D' ? 'beyond' : undefined;
@@ -14,7 +25,7 @@ export function stageOf(p: CarbonPart): Stage | undefined {
 
 /** „A1 bis A3“ statt „A1, A2, A3“, sobald die Kürzel lückenlos aufeinander folgen */
 export function phaseRange(p: CarbonPart, to: string): string {
-  const c = p.phases.map((x) => x.trim().toUpperCase());
+  const c = codesOf(p);
   if (c.length > 2) {
     const m = c.map((x) => /^([A-D])(\d)$/.exec(x));
     if (m.every((x) => x && x[1] === m[0]![1]) && m.every((x, i) => Number(x![2]) === Number(m[0]![2]) + i)) return `${c[0]} ${to} ${c[c.length - 1]}`;

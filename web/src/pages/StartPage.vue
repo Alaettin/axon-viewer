@@ -28,7 +28,7 @@ function open() {
     <ViewerHeader />
     <StatePanel v-if="configQuery.isSuccess.value && !configured" kind="not-configured" />
     <template v-else>
-      <section class="start">
+      <main class="start">
         <div class="start__inner">
           <span class="eyebrow">{{ t('start.eyebrow') }}</span>
           <h1 class="start__title">{{ t('start.title') }}</h1>
@@ -39,7 +39,7 @@ function open() {
             <AvButton type="submit" size="md" :disabled="!input.trim()">{{ t('start.open') }}</AvButton>
           </form>
         </div>
-      </section>
+      </main>
       <div v-if="!config.branding.logo" aria-hidden="true" class="kv"><img :src="keyvisual" alt="" /></div>
     </template>
     <ViewerFooter />
@@ -51,8 +51,11 @@ function open() {
   /* füllt die Höhe unter der Hinweisleiste; v-application__wrap ist eine Spalte mit 100dvh */
   flex: 1 0 auto;
   background: var(--av-bg);
+  display: flex;
+  flex-direction: column;
 }
 .start {
+  flex: 1 0 auto;
   background: #ffffff;
 }
 .start__inner {

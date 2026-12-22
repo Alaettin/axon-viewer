@@ -24,7 +24,7 @@ const { t } = useI18n();
   gap: 2px;
   padding: 4px;
   background: #ffffff;
-  border-radius: 999px;
+  border-radius: var(--av-button-radius);
 }
 .layout-switch button {
   all: unset;
@@ -34,7 +34,7 @@ const { t } = useI18n();
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  border-radius: 999px;
+  border-radius: var(--av-button-radius);
   font-size: 14px;
   font-weight: 600;
   color: var(--av-muted);

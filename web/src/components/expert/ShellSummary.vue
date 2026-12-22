@@ -58,7 +58,7 @@ const smCount = computed(() => props.shell.submodels?.length ?? 0);
   <!-- Mobil -->
   <section v-else class="ssm">
     <span class="eyebrow">{{ t('expert.shell') }}</span>
-    <span class="mono ssm__idshort">{{ shell.idShort ?? shell.id }}</span>
+    <h1 class="mono ssm__idshort">{{ shell.idShort ?? shell.id }}</h1>
     <dl class="ssm__attrs">
       <div v-if="shell.assetInformation.assetKind"><dt>assetKind</dt><dd class="mono">{{ shell.assetInformation.assetKind }}</dd></div>
       <div v-if="admin"><dt>administration</dt><dd class="mono">{{ admin }}</dd></div>

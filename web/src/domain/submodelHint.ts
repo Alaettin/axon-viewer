@@ -46,6 +46,13 @@ export function headerSemanticIds(header: HeaderSettings): string[] {
   return out;
 }
 
+/** Plätze im Kopf, die ihren Wert aus einem Teilmodell nehmen können */
+export type SlotKey = 'line1' | 'line2' | 'title' | 'serial';
+const SLOT_KEYS: readonly SlotKey[] = ['line1', 'line2', 'title', 'serial'];
+
+/** Eine Fundstelle nennt das Teilmodell per semanticId oder idShort, wie findAasElement in headerModel.ts. */
+const isNamed = (hint: SubmodelHint, s: string) => !!s && ((!!hint.semanticId && norm(s) === norm(hint.semanticId)) || norm(s) === norm(hint.name));
+
 const SLOT_LABELS = { line1: 'Zeile 1', line2: 'Zeile 2', title: 'Titel', serial: 'Seriennummer' } as const;
 const KPI_LABELS = { documents: 'Kennzahl Dokumente', co2: 'Kennzahl CO₂', protection: 'Kennzahl Schutzart', year: 'Kennzahl Baujahr' } as const;
 /** Welche Spezialkachel eine eingebaute Kennzahl liefert (siehe buildStandardModel) */
@@ -58,16 +65,14 @@ const KPI_KIND: Record<keyof typeof KPI_LABELS, TileKind> = { documents: 'handov
  */
 export function headerUses(hint: SubmodelHint, header: HeaderSettings): string[] {
   const uses: string[] = [];
-  // Die Fundstelle nennt das Teilmodell per semanticId oder idShort, wie findAasElement in headerModel.ts
-  const named = (s: string) => !!s && ((!!hint.semanticId && norm(s) === norm(hint.semanticId)) || norm(s) === norm(hint.name));
-  for (const key of ['line1', 'line2', 'title', 'serial'] as const) {
+  for (const key of SLOT_KEYS) {
     const slot = header[key];
     // Automatische Seriennummer ist die Item-ID und braucht kein Teilmodell
-    if ((slot.mode === 'auto' && key !== 'serial' && hint.kind === 'nameplate') || (slot.mode === 'aas' && named(slot.submodel))) uses.push(SLOT_LABELS[key]);
+    if ((slot.mode === 'auto' && key !== 'serial' && hint.kind === 'nameplate') || (slot.mode === 'aas' && isNamed(hint, slot.submodel))) uses.push(SLOT_LABELS[key]);
   }
   for (const k of header.kpis) {
     if (k.source.type === 'aas') {
-      if (named(k.source.submodel)) uses.push('Kennzahl aus der AAS');
+      if (isNamed(hint, k.source.submodel)) uses.push('Kennzahl aus der AAS');
     } else if (KPI_KIND[k.source.type] === hint.kind) uses.push(KPI_LABELS[k.source.type]);
   }
   return [...new Set(uses)];
@@ -84,4 +89,18 @@ export function isHeaderSource(hint: SubmodelHint, header: HeaderSettings): bool
  */
 export function headerPending(results: { hint: SubmodelHint; loading: boolean }[], header: HeaderSettings): boolean {
   return results.some((r) => r.loading && isHeaderSource(r.hint, header));
+}
+
+/**
+ * Plätze mit AAS-Fundstelle, deren Teilmodell noch lädt. Sie bleiben leer, statt erst den Wert der
+ * eingebauten Regel zu zeigen und dann zu wechseln. Ohne genanntes Teilmodell zählen die Kopfquellen.
+ */
+export function waitingSlots(results: { hint: SubmodelHint; loading: boolean }[], header: HeaderSettings): ReadonlySet<SlotKey> {
+  return new Set(
+    SLOT_KEYS.filter((key) => {
+      const slot = header[key];
+      if (slot.mode !== 'aas') return false;
+      return results.some((r) => r.loading && (slot.submodel.trim() ? isNamed(r.hint, slot.submodel) : isHeaderSource(r.hint, header)));
+    }),
+  );
 }

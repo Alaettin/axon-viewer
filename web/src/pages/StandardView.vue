@@ -19,7 +19,7 @@ import { useLayout } from '../composables/useLayout';
 import { useAasImage } from '../composables/useAasImage';
 import { devState } from '../stores/devState';
 import { buildStandardModel } from '../domain/standardModel';
-import { headerPending, headerUses } from '../domain/submodelHint';
+import { headerPending, headerUses, waitingSlots } from '../domain/submodelHint';
 import { buildTileList } from '../domain/tileList';
 import { sectionHeadText } from '../domain/sectionHead';
 
@@ -47,6 +47,7 @@ const built = computed(() =>
         header: config.value.header,
         tiles: config.value.tiles,
         headerPending: pending.value,
+        waitingSlots: waitingSlots(results.value, config.value.header),
       })
     : null,
 );
@@ -252,7 +253,7 @@ const loadingParts = computed(() => progress.value.done < progress.value.total);
   color: var(--av-muted);
   background: #ffffff;
   padding: 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--av-button-radius);
 }
 .status__spin {
   width: 12px;

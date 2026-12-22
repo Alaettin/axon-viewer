@@ -26,6 +26,7 @@ const { t, locale } = useI18n();
 .lang {
   display: inline-flex;
   border: 1px solid #d4d5d9;
+  border-radius: var(--av-button-radius);
   flex: 0 0 auto;
 }
 .lang__btn {
@@ -43,6 +44,13 @@ const { t, locale } = useI18n();
 }
 .lang__btn + .lang__btn {
   border-left: 1px solid #d4d5d9;
+}
+/* Ecken innen 1 px enger als der Rahmen; ohne overflow, damit der Fokusring sichtbar bleibt */
+.lang__btn:first-child {
+  border-radius: max(0px, calc(var(--av-button-radius) - 1px)) 0 0 max(0px, calc(var(--av-button-radius) - 1px));
+}
+.lang__btn:last-child {
+  border-radius: 0 max(0px, calc(var(--av-button-radius) - 1px)) max(0px, calc(var(--av-button-radius) - 1px)) 0;
 }
 .lang__btn.is-active {
   background: var(--av-text);

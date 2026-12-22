@@ -6,6 +6,8 @@ import type { StandardModel } from '../../../domain/standardModel';
 
 defineProps<{ nameplate: NonNullable<StandardModel['nameplate']> }>();
 const { t } = useI18n();
+/* Bis das Bild da ist (Axon Core braucht dafür Sekunden) und wenn es fehlt, steht der Name */
+const loadedMarks = ref(new Set<number>());
 const failedMarks = ref(new Set<number>());
 </script>
 
@@ -23,8 +25,8 @@ const failedMarks = ref(new Set<number>());
           :key="i"
           :title="[m.certificate && t('standard.nameplate.certificate', { id: m.certificate }), m.validUntil && t('standard.nameplate.validUntil', { date: m.validUntil })].filter(Boolean).join(' · ') || undefined"
         >
-          <img v-if="m.image && !failedMarks.has(i)" :src="m.image" :alt="m.name" @error="failedMarks.add(i)" />
-          <span v-else class="nf__mark-name">{{ m.name }}</span>
+          <img v-if="m.image && !failedMarks.has(i)" v-show="loadedMarks.has(i)" :src="m.image" :alt="m.name" @load="loadedMarks.add(i)" @error="failedMarks.add(i)" />
+          <span v-if="!loadedMarks.has(i)" class="nf__mark-name">{{ m.name }}</span>
         </li>
       </ul>
     </div>

@@ -13,7 +13,7 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <section class="sp" :aria-busy="kind === 'loading'">
+  <main class="sp" :aria-busy="kind === 'loading'">
     <div class="sp__inner">
       <template v-if="kind === 'loading'">
         <span class="eyebrow">{{ t('common.loading') }}</span>
@@ -37,11 +37,13 @@ const { t } = useI18n();
         <div><AvButton @click="emit('retry')">{{ t('common.retry') }}</AvButton></div>
       </template>
     </div>
-  </section>
+  </main>
 </template>
 
 <style scoped>
 .sp {
+  /* füllt kurze Seiten, damit die Fußzeile unten steht */
+  flex: 1 0 auto;
   background: #ffffff;
 }
 .sp__inner {

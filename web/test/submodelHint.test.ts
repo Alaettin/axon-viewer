@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultHeader, defaultTiles, type HeaderSettings } from '@axon-viewer/shared';
-import { headerPending, headerUses, hintFor, isHeaderSource, submodelName } from '../src/domain/submodelHint';
+import { headerPending, headerUses, hintFor, isHeaderSource, submodelName, waitingSlots } from '../src/domain/submodelHint';
 import type { Reference } from '../src/domain/aasTypes';
 import rc from './fixtures/rc-VNDP77EV202504291.json';
 
@@ -76,6 +76,17 @@ describe('isHeaderSource', () => {
     const header = noKpis();
     expect(headerPending([{ hint: np, loading: true }, { hint: docs, loading: false }], header)).toBe(true);
     expect(headerPending([{ hint: np, loading: false }, { hint: docs, loading: true }], header)).toBe(false);
+  });
+
+  it('waitingSlots: nur Plätze, deren genanntes Teilmodell lädt; ohne Angabe zählen die Kopfquellen', () => {
+    const header = { ...noKpis(), title: { mode: 'aas' as const, submodel: tech.semanticId || tech.name, property: 'X' }, line1: { mode: 'aas' as const, submodel: '', property: 'ManufacturerName' } };
+    const at = (loading: unknown[]) => [...waitingSlots([np, docs, tech].map((hint) => ({ hint, loading: loading.includes(hint) })), header)];
+    expect(at([])).toEqual([]);
+    expect(at([tech])).toEqual(['line1', 'title']);
+    // eine aufgeklappte Kachel, die der Kopf nicht braucht, leert keinen Platz
+    expect(at([docs])).toEqual([]);
+    // automatische Plätze warten nie
+    expect([...waitingSlots([{ hint: np, loading: true }], noKpis())]).toEqual([]);
   });
 
   it('AAS-Fundstelle holt ihr Teilmodell über semanticId oder idShort', () => {

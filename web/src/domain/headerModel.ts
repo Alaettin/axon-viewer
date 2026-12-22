@@ -40,9 +40,10 @@ export function findAasElement(submodels: Submodel[], ref: { submodel: string; p
 
 /**
  * Wert eines Kopf-Platzes. `auto` nimmt die eingebaute Regel, `none` blendet aus.
- * Findet die AAS nichts, greift ebenfalls die eingebaute Regel, damit der Kopf nie leer wird.
+ * Findet die AAS nichts, greift ebenfalls die eingebaute Regel, damit der Kopf nie leer wird;
+ * `waiting`: das Teilmodell der Fundstelle lädt noch, dann bleibt der Platz bis dahin leer.
  */
-export function resolveSlot(slot: Slot, submodels: Submodel[], locale: string, auto: () => string | undefined): string | undefined {
+export function resolveSlot(slot: Slot, submodels: Submodel[], locale: string, auto: () => string | undefined, waiting = false): string | undefined {
   switch (slot.mode) {
     case 'none':
       return undefined;
@@ -50,7 +51,7 @@ export function resolveSlot(slot: Slot, submodels: Submodel[], locale: string, a
       return textIn(slot.text, locale) || auto();
     case 'aas': {
       const el = findAasElement(submodels, slot);
-      return (el && readableValue(el, locale)) || auto();
+      return (el && readableValue(el, locale)) || (waiting ? undefined : auto());
     }
     default:
       return auto();

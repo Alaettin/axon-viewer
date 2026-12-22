@@ -24,7 +24,7 @@ const label = computed(() => (props.allOpen ? t('standard.expand.none') : t('sta
   display: flex;
   padding: 4px;
   background: #ffffff;
-  border-radius: 999px;
+  border-radius: var(--av-button-radius);
 }
 .expand-all button {
   all: unset;
@@ -34,7 +34,7 @@ const label = computed(() => (props.allOpen ? t('standard.expand.none') : t('sta
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  border-radius: 999px;
+  border-radius: var(--av-button-radius);
   font-size: 14px;
   font-weight: 600;
   color: var(--av-muted);
